@@ -122,3 +122,15 @@ Commit: `e8f0ec81416f55a62708dccfa8e6015bfc43c9ba`
 - No GitHub Actions workflow ran for this commit; the repository returned no push workflow runs.
 - This environment has not run the Android Gradle build or device tests. The change is committed but is **not yet build-verified or runtime-verified**.
 - This work reduces avoidable preparation-time memory spikes and prevents several incomplete/corrupt preparation states. It does not prove that Unity itself can run within 3 GB physical RAM, nor does it claim to fix a later native/GPU crash.
+
+## Follow-up engineering pass — recovery, diagnostics and regression tests
+
+Latest changes on this branch:
+
+- Interrupted replacement recovery was added for `Managed/`, `data.zip`, and Mono `etc/`: if the process dies after moving the old live copy to `.bak`, the next launch restores the previous valid copy rather than deleting the only remaining copy.
+- Obsolete backup cleanup after successful managed-override and Mono-config replacement is now best-effort, so a cleanup failure does not turn a completed preparation into a failed launch.
+- Added JVM tests for the Unity SerializedFile target-platform header parser, covering both byte orders, Android-vs-Linux targets, old format versions, truncation, and invalid version bytes.
+- Added launcher-side resource snapshots before preparation (physical/available RAM, low-memory flag, launcher PSS, and free game storage).
+- Added Unity-process snapshots at player startup and Android memory-trim callbacks (process PSS, Java heap use/cap, system available RAM, and trim level).
+
+The branch is currently 15 commits ahead of its upstream base and 0 behind. The source checks above confirm these code and workflow changes are present. GitHub Actions has not yet returned a workflow run for the recent commits, so the JVM tests and APK build remain unverified until CI reports a result. No test has been run on the POCO C71. These diagnostics are intended to make that device test informative; they do not lower Unity's RAM requirement or guarantee a successful launch.
