@@ -2,9 +2,9 @@ name: Build ValDroid APK
 
 on:
   push:
-    branches: [ main, master, dev ]
+    branches: [ main, master, dev, low-end-device-lab ]
   pull_request:
-    branches: [ main, master ]
+    branches: [ main, master, low-end-device-lab ]
   workflow_dispatch:
 
 jobs:
