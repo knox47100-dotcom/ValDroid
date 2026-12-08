@@ -552,6 +552,15 @@ public class GameLauncher {
                 final String etc2 = gameInstance.settings().isEtc2Enabled() ? "1" : "0";
                 Os.setenv("RIMDROID_GLT_DECODE_S3TC", "1", true);
                 Os.setenv("RIMDROID_GLT_ETC2", etc2, true);
+                // Fast EAC alpha encoder on low-memory phones: Valheim's upload stream contains
+                // thousands of tiny mip blocks; exhaustive alpha table search cost 38s in the
+                // POCO C71 field report. Keep the quality search on larger devices.
+                if (new java.io.File(gameInstance.getGamePath(), ".valdroid-lowram-gfx-v1").isFile()) {
+                    Os.setenv("RIMDROID_ETC2_FAST", "1", true);
+                    android.util.Log.i("ValDroid", "GameLauncher: fast ETC2 alpha encoder enabled for low-RAM device");
+                } else {
+                    Os.unsetenv("RIMDROID_ETC2_FAST");
+                }
                 // ...and the same treatment for the textures that arrive ALREADY uncompressed.
                 // Valheim's albedo ships as BC7, which nothing in this stack can sample, so Unity
                 // decompresses it in software itself and hands us SRGB8_ALPHA8 — four times the

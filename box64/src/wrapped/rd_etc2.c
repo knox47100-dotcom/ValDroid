@@ -149,8 +149,46 @@ static void rd_etc1_encode_block(const uint8_t px[16][3], uint8_t out[8]) {
     }
 }
 
+/* Low-memory fast EAC path. The full search below is expensive on small ARM cores:
+ * Valheim uploads thousands of tiny mip/subimage blocks. ETC2 table 0 with an adaptive
+ * multiplier gives a bounded, predictable encoder while preserving the 8-byte EAC layout. */
+static int rd_eac_fast_mode(void) {
+    static int mode = -1;
+    if (mode < 0) { const char* e = getenv("RIMDROID_ETC2_FAST"); mode = (e && e[0] == '1') ? 1 : 0; }
+    return mode;
+}
+static void rd_eac_encode_block_fast(const uint8_t a[16], uint8_t out[8]) {
+    int amin = 255, amax = 0;
+    for (int p = 0; p < 16; p++) { if (a[p] < amin) amin = a[p]; if (a[p] > amax) amax = a[p]; }
+    if (amin == amax) {
+        out[0] = (uint8_t)amin; out[1] = (uint8_t)((1 << 4) | 13);
+        uint64_t bits = 0;
+        for (int p = 0; p < 16; p++) bits |= (uint64_t)4 << (45 - 3 * p);
+        for (int i = 0; i < 6; i++) out[2 + i] = (uint8_t)(bits >> (40 - 8 * i));
+        return;
+    }
+    /* Table 0 spans -15..14. Estimate one multiplier from the observed alpha range. */
+    int mult = ((amax - amin) + 14) / 29;
+    if (mult < 1) mult = 1; if (mult > 15) mult = 15;
+    int base = (amin + amax) / 2 + (mult + 1) / 2;
+    base = rd_clamp255(base);
+    out[0] = (uint8_t)base; out[1] = (uint8_t)((mult << 4) | 0);
+    uint64_t bits = 0;
+    for (int p = 0; p < 16; p++) {
+        int best = 0, best_err = 0x7fffffff;
+        for (int s = 0; s < 8; s++) {
+            int v = rd_clamp255(base + mult * rd_eac_mod[0][s]);
+            int d = (int)a[p] - v, e = d * d;
+            if (e < best_err) { best_err = e; best = s; }
+        }
+        bits |= (uint64_t)best << (45 - 3 * p);
+    }
+    for (int i = 0; i < 6; i++) out[2 + i] = (uint8_t)(bits >> (40 - 8 * i));
+}
+
 /* Encode one 4x4 alpha block (a[16], col-major) into EAC bits. Bounded search. */
 static void rd_eac_encode_block(const uint8_t a[16], uint8_t out[8]) {
+    if (rd_eac_fast_mode()) { rd_eac_encode_block_fast(a, out); return; }
     int amin = 255, amax = 0;
     for (int p = 0; p < 16; p++) { if (a[p] < amin) amin = a[p]; if (a[p] > amax) amax = a[p]; }
     if (amin == amax) {   // flat alpha (fully opaque sprites dominate) — exact, no search
@@ -218,6 +256,6 @@ const void* rd_etc2_encode(uint32_t etc2fmt, int32_t w, int32_t h, const uint8_t
     }
     *out_sz = need;
     clock_gettime(CLOCK_MONOTONIC, &t1);
-    rd_etc2_total_ns += (uint64_t)(t1.tv_sec - t0.tv_sec) * 1000000000u + (uint64_t)(t1.tv_nsec - t0.tv_nsec);
+    rd_etc2_total_ns += ((uint64_t)t1.tv_sec * 1000000000ull + (uint64_t)t1.tv_nsec) - ((uint64_t)t0.tv_sec * 1000000000ull + (uint64_t)t0.tv_nsec);
     return ebuf;
 }
