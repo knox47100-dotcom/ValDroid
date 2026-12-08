@@ -54,7 +54,8 @@ jobs:
           sdkmanager "ndk;27.0.12077973" "cmake;3.22.1"
           echo "NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.0.12077973" >> $GITHUB_ENV
 
-      # Native engine (experimental): built only when the repository variable NATIVE_ENGINE is "true".
+      # Native engine (experimental): built when the repository variable NATIVE_ENGINE is "true" or the
+      # workflow_dispatch input build_native_engine is checked.
       # Unity's Android player comes straight from Unity's download server; it is unpacked and patched,
       # and the rest is generated or built from source (the bridge with Mono's C# compiler, against
       # Input System sources from Unity's package registry): tools/unity-native/prepare_unity_module.sh.
