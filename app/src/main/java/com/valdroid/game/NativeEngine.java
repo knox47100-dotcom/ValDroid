@@ -105,9 +105,38 @@ public final class NativeEngine {
         if (!workDir.isDirectory() && !workDir.mkdirs()) throw new IOException("cannot create " + workDir);
 
         long apkStamp = apkStamp(context);
-        File overrides = extractManagedOverrides(context, apkStamp);
-        File archive = buildDataArchive(context, dataDir, workDir, apkStamp);
-        File etc = prepareMonoConfig(dataDir, workDir);
+        long stageStarted = android.os.SystemClock.elapsedRealtime();
+        com.valdroid.LauncherLog.line("native preparation: extracting managed overrides");
+        File overrides;
+        try {
+            overrides = extractManagedOverrides(context, apkStamp);
+            logPreparationStage("managed overrides", stageStarted, overrides);
+        } catch (IOException e) {
+            logPreparationStageFailure("managed overrides", stageStarted, e);
+            throw e;
+        }
+
+        stageStarted = android.os.SystemClock.elapsedRealtime();
+        com.valdroid.LauncherLog.line("native preparation: building Unity data archive");
+        File archive;
+        try {
+            archive = buildDataArchive(context, dataDir, workDir, apkStamp);
+            logPreparationStage("Unity data archive", stageStarted, archive);
+        } catch (IOException e) {
+            logPreparationStageFailure("Unity data archive", stageStarted, e);
+            throw e;
+        }
+
+        stageStarted = android.os.SystemClock.elapsedRealtime();
+        com.valdroid.LauncherLog.line("native preparation: preparing Mono configuration");
+        File etc;
+        try {
+            etc = prepareMonoConfig(dataDir, workDir);
+            logPreparationStage("Mono configuration", stageStarted, etc);
+        } catch (IOException e) {
+            logPreparationStageFailure("Mono configuration", stageStarted, e);
+            throw e;
+        }
 
         List<String> env = new ArrayList<>();
         env.add("VALDROID_IL2MONO_MANAGED=" + overrides.getAbsolutePath() + ":" + new File(dataDir, "Managed").getAbsolutePath());
@@ -327,6 +356,21 @@ public final class NativeEngine {
             sb.append(e.startsWith("VALDROID_BEPINEX_PRELOADER=") ? "mods=on" : e);
         }
         return sb.length() > 0 ? sb.toString() : "(defaults)";
+    }
+
+    private static void logPreparationStage(String name, long started, File output) {
+        long elapsed = android.os.SystemClock.elapsedRealtime() - started;
+        String message = "native preparation completed " + name + " in " + elapsed
+                + "ms, outputBytes=" + (output != null && output.isFile() ? output.length() : -1);
+        Log.i(TAG, message);
+        com.valdroid.LauncherLog.line(message);
+    }
+
+    private static void logPreparationStageFailure(String name, long started, IOException error) {
+        long elapsed = android.os.SystemClock.elapsedRealtime() - started;
+        String message = "native preparation FAILED at " + name + " after " + elapsed + "ms: " + error;
+        Log.e(TAG, message, error);
+        com.valdroid.LauncherLog.line(message);
     }
 
     /**
