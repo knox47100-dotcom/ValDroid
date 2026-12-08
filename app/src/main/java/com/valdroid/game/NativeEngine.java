@@ -221,12 +221,23 @@ public final class NativeEngine {
     private static void applyGameSettings(Context context, GameInstance instance, File gameDir) {
         com.valdroid.InstanceSettings is = instance.settings();
         try {
-            int pending = is.getGraphicsPending();
-            if (pending != com.valdroid.InstanceSettings.GFX_KEEP) {
-                com.valdroid.ValheimInstanceSetup.applyGraphicsPreset(gameDir, pending);
+            // Valheim's normal settings are too memory-hungry for devices with <=4 GB physical RAM.
+            // Apply the game's Minimal profile even to an existing instance whose prefs already
+            // contain GraphicsQualityMode (the ordinary first-launch detection would otherwise
+            // preserve its PC-oriented settings forever).
+            if (isLowMemoryDevice(context)) {
+                com.valdroid.ValheimInstanceSetup.applyGraphicsPreset(
+                        gameDir, com.valdroid.InstanceSettings.GFX_MINIMAL);
                 is.setGraphicsPending(com.valdroid.InstanceSettings.GFX_KEEP);
-                // The first-launch Minimal on a weak GPU comes here without the button that sets it.
-                if (pending == com.valdroid.InstanceSettings.GFX_MINIMAL) is.setGraphicsMinimal(true);
+                is.setGraphicsMinimal(true);
+                com.valdroid.LauncherLog.line("low-memory safety profile: Valheim Minimal graphics forced (physical RAM <= 4 GB)");
+            } else {
+                int pending = is.getGraphicsPending();
+                if (pending != com.valdroid.InstanceSettings.GFX_KEEP) {
+                    com.valdroid.ValheimInstanceSetup.applyGraphicsPreset(gameDir, pending);
+                    is.setGraphicsPending(com.valdroid.InstanceSettings.GFX_KEEP);
+                    if (pending == com.valdroid.InstanceSettings.GFX_MINIMAL) is.setGraphicsMinimal(true);
+                }
             }
         } catch (Throwable t) {
             Log.w(TAG, "graphics preset failed", t);
@@ -241,8 +252,24 @@ public final class NativeEngine {
      * the player has no black margins) and the frame-rate cap, with "off" capping at the screen's top
      * rate. Returns the display mode the frame-rate mode wants, 0 = none.
      */
+    /** True for phones whose physical RAM leaves too little headroom for Valheim's Unity player. */
+    private static boolean isLowMemoryDevice(Context context) {
+        try {
+            ActivityManager manager = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+            ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
+            if (manager != null) {
+                manager.getMemoryInfo(memory);
+                return memory.totalMem > 0 && memory.totalMem <= 4L * 1024L * 1024L * 1024L;
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "physical RAM detection failed; using saved graphics profile", e);
+        }
+        return false;
+    }
+
     private static int graphicsSettings(Context context, com.valdroid.InstanceSettings is, List<String> env) {
-        if (is.isGraphicsMinimal()) {
+        boolean lowMemoryDevice = isLowMemoryDevice(context);
+        if (is.isGraphicsMinimal() || lowMemoryDevice) {
             // The Minimal profile: beyond the game's own settings, textures 4x smaller (two mip levels,
             // also less memory) and no realtime shadows or per-pixel lights (bridge LowGpu.cs).
             env.add("VALDROID_TEXTURE_MIPMAP_LIMIT=2");
@@ -283,6 +310,9 @@ public final class NativeEngine {
                 w = Math.round((float) sLong * h / sShort);
             } else {
                 float scale = is.getEffectiveRenderScale(sLong, sShort);
+                // Keep the Android surface output intact, but cap the internal render target at
+                // half resolution on <=4 GB devices to reduce GPU allocations and bandwidth.
+                if (lowMemoryDevice) scale = Math.min(scale, 0.50f);
                 w = Math.round(sLong * scale);
                 h = Math.round(sShort * scale);
             }
@@ -293,6 +323,8 @@ public final class NativeEngine {
 
         com.valdroid.FpsPlanner.Plan fp = com.valdroid.FpsPlanner.plan(display, is.getFpsMode());
         int cap = fp.fps > 0 ? fp.fps : com.valdroid.FpsPlanner.maxHz(display);
+        // A 30 FPS ceiling avoids the extra CPU/GPU and swapchain pressure of chasing 60/90 Hz.
+        if (lowMemoryDevice) cap = cap > 0 ? Math.min(cap, 30) : 30;
         if (cap > 0) env.add("VALDROID_FPS_CAP=" + cap);
         Log.i(TAG, "fps mode " + is.getFpsMode() + " -> cap " + cap + " @ " + fp.refreshHz + " Hz"
                 + (fp.modeId != 0 ? " (display mode " + fp.modeId + ")" : ""));
