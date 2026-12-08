@@ -312,16 +312,15 @@ public class GameLauncher {
         }
 
         // One-time emergency profile for phones with <=4 GB PHYSICAL RAM. Valheim's
-        // emulated x86_64 Unity process is killed by Android's LMK on these devices if it
-        // starts with the normal 360-line profile. Apply the existing 270-line Minimal
-        // profile once, before Unity starts, and leave later in-game changes untouched.
+        // emulated x86_64 Unity process is killed by Android's LMK on low-memory devices.
+        // Apply the 240-line Minimal profile once before Unity starts; the separate v3
+        // texture override below also forces aggressive mip reduction for this device.
         try {
             android.app.ActivityManager am = (android.app.ActivityManager)
                     ValDroidApplication.APP.getSystemService(android.content.Context.ACTIVITY_SERVICE);
             android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
             if (am != null) am.getMemoryInfo(mi);
-            // v2 deliberately reapplies the emergency preset once: v1 used 270p, which
-            // still left the Mali-G57 device at the LMK edge during Unity's texture upload peak.
+            // v3 reapplies the emergency preset once and enables the aggressive texture path.
             File lowRamMarker = new File(gameInstance.getGamePath(), ".valdroid-lowram-gfx-v3");
             if (mi.totalMem > 0 && mi.totalMem <= 4L * 1024L * 1024L * 1024L && !lowRamMarker.isFile()) {
                 com.valdroid.ValheimInstanceSetup.applyGraphicsPreset(
@@ -329,7 +328,7 @@ public class GameLauncher {
                 try (java.io.FileOutputStream marker = new java.io.FileOutputStream(lowRamMarker)) {
                     marker.write("240p/30fps + aggressive texture profile applied\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 }
-                Log.i(TAG, "low-RAM v2 profile applied once: physicalRAM="
+                Log.i(TAG, "low-RAM v3 profile applied once: physicalRAM="
                         + (mi.totalMem / (1024 * 1024)) + "MB, 240p, 30 FPS cap");
             }
         } catch (Throwable t) {
