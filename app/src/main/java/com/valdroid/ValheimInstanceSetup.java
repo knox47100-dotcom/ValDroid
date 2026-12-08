@@ -208,7 +208,7 @@ public final class ValheimInstanceSetup {
     // for weak GPUs: what took a Mali-G57 to its 30 fps cap in the native engine (2026-10-06).
     private static final String[] GFX_MINIMAL = {
             "AntiAliasing=0", "Bloom=0", "ChromaticAberration=0", "SunShafts=0", "SoftPart=0",
-            "PointLights=0", "ClutterQuality=0", "LodBias=0", "Target3DResolutionVertical=270",
+            "PointLights=0", "ClutterQuality=0", "LodBias=0", "Target3DResolutionVertical=240",
             "UpscalingAlgorithm=1", "FPSLimit=30",
     };
     // Written with Very low and Low, not compared: puts back smooth scaling after Minimal, while
