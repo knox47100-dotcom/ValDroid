@@ -1575,7 +1575,7 @@ static _Thread_local void* rd_glt_bounce_scratch = NULL;
 static _Thread_local size_t rd_glt_bounce_scratch_cap = 0;
 static void rd_glt_bounce_scratch_trim(void) {
     // Retain small buffers to avoid allocator churn; release oversized high-water marks.
-    if (rd_glt_bounce_scratch_cap > (32u << 20)) {
+    if (rd_glt_bounce_scratch_cap > (8u << 20)) {
         free(rd_glt_bounce_scratch);
         rd_glt_bounce_scratch = NULL;
         rd_glt_bounce_scratch_cap = 0;
@@ -1703,7 +1703,7 @@ static _Thread_local uint8_t* rd_s3tc_decode_scratch = NULL;
 static _Thread_local size_t rd_s3tc_decode_scratch_cap = 0;
 static void rd_s3tc_decode_scratch_trim(void) {
     // Keep ordinary scratch for reuse, but do not pin a large texture peak for the whole session.
-    if (rd_s3tc_decode_scratch_cap > (32u << 20)) {
+    if (rd_s3tc_decode_scratch_cap > (8u << 20)) {
         free(rd_s3tc_decode_scratch);
         rd_s3tc_decode_scratch = NULL;
         rd_s3tc_decode_scratch_cap = 0;
