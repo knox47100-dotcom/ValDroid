@@ -142,7 +142,7 @@ Latest changes on this branch:
 1. Open the repository's Actions tab and select **Build ValDroid APK**.
 2. Choose **Run workflow** on branch `low-end-device-lab`.
 3. Leave `build_native_engine` checked and start the run. The workflow downloads the Unity/Party build inputs on GitHub's runner; it does not consume the phone's data plan.
-4. Download the `valdroid-debug-0.2.1-native` artifact after the build succeeds. The release artifact may be unsigned if repository signing secrets are not configured.
+4. Download the `valdroid-debug-0.2.1` artifact after the build succeeds (the APK inside is named `valdroid-debug-0.2.1-native.apk`). The release artifact may be unsigned if repository signing secrets are not configured.
 
 The Actions query currently returns no runs for this branch. The workflow changes are committed, but a native APK is not available until a run completes successfully.
 
