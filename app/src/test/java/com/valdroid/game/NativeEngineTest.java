@@ -59,4 +59,19 @@ public class NativeEngineTest {
         header[50] = 0x01;
         assertEquals(-1, NativeEngine.targetPlatformOffset(header, header.length));
     }
+
+    @Test public void rejectsInvalidEndianMarker() {
+        byte[] header = serializedHeader(22, 24, true);
+        header[16] = 2;
+        assertEquals(-1, NativeEngine.targetPlatformOffset(header, header.length));
+    }
+
+    @Test public void rejectsLengthLargerThanBuffer() {
+        byte[] header = serializedHeader(22, 24, true);
+        assertEquals(-1, NativeEngine.targetPlatformOffset(header, header.length + 1));
+    }
+
+    @Test public void rejectsNullHeader() {
+        assertEquals(-1, NativeEngine.targetPlatformOffset(null, 96));
+    }
 }
