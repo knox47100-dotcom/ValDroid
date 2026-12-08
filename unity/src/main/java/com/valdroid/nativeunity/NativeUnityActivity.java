@@ -235,12 +235,18 @@ public class NativeUnityActivity extends Activity
     @Override public void onTrimMemory(int level) {
         super.onTrimMemory(level);
         logProcessMemory("onTrimMemory", level);
-        if (level == TRIM_MEMORY_RUNNING_MODERATE)
-            mUnityPlayer.onTrimMemory(UnityPlayerForActivityOrService.MemoryUsage.Medium);
-        else if (level == TRIM_MEMORY_RUNNING_LOW)
-            mUnityPlayer.onTrimMemory(UnityPlayerForActivityOrService.MemoryUsage.High);
-        else if (level == TRIM_MEMORY_RUNNING_CRITICAL)
-            mUnityPlayer.onTrimMemory(UnityPlayerForActivityOrService.MemoryUsage.Critical);
+        // Android also reports pressure after the activity becomes hidden/backgrounded.
+        // Unity must hear about those levels too; previously only RUNNING_* was forwarded,
+        // so BACKGROUND and COMPLETE pressure could reach the LMK without Unity trimming.
+        UnityPlayerForActivityOrService.MemoryUsage usage = null;
+        if (level >= TRIM_MEMORY_COMPLETE || level >= TRIM_MEMORY_RUNNING_CRITICAL) {
+            usage = UnityPlayerForActivityOrService.MemoryUsage.Critical;
+        } else if (level >= TRIM_MEMORY_BACKGROUND || level >= TRIM_MEMORY_RUNNING_LOW) {
+            usage = UnityPlayerForActivityOrService.MemoryUsage.High;
+        } else if (level >= TRIM_MEMORY_UI_HIDDEN || level >= TRIM_MEMORY_RUNNING_MODERATE) {
+            usage = UnityPlayerForActivityOrService.MemoryUsage.Medium;
+        }
+        if (usage != null && mUnityPlayer != null) mUnityPlayer.onTrimMemory(usage);
     }
 
     @Override public void onConfigurationChanged(Configuration newConfig) {
