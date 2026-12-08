@@ -100,6 +100,15 @@ Changes in `NativeEngine.java`:
 - Missing or empty core Unity data files and unreadable data directories now fail early with an actionable exception instead of silently producing an incomplete archive.
 - Mono override extraction is staged in a separate directory and swapped into place only after all files are copied and checked. Failed extraction leaves the previous override directory intact.
 - Mono runtime configuration is now required and checked before the native Unity activity is launched; recursive copy failures are no longer silently ignored.
+- Mono `etc/` preparation is now transactional too: the complete tree is copied and patched in `etc.tmp`, checked for the required Android library mappings, and only then swapped into place. A failed staging/copy/rewrite preserves the previous live config.
+
+## Build automation for this branch
+
+Commit: `e8f0ec81416f55a62708dccfa8e6015bfc43c9ba`
+
+- The existing Android APK workflow now runs on pushes to and pull requests targeting `low-end-device-lab`, rather than silently ignoring this development branch.
+- The workflow's normal build path compiles the launcher APK. The optional Unity-native module still requires the repository's `NATIVE_ENGINE=true` variable and its preparation step; this change does not claim that native-engine CI has run.
+- The first push workflow run has not appeared in the GitHub Actions query yet. Build status is therefore pending, not passed.
 
 ### Validation status
 
