@@ -661,18 +661,25 @@ public final class NativeEngine {
         File srcConfig = new File(src, "mono/config");
         if (!src.isDirectory() || !srcConfig.isFile() || srcConfig.length() == 0)
             throw new IOException("Mono runtime configuration is missing or empty: " + srcConfig);
+
+        // Stage the complete tree so a failed copy/rewrite cannot damage the last working config.
         File dst = new File(workDir, "etc");
-        copyTree(src, dst);
-        File config = new File(dst, "mono/config");
-        if (!config.isFile() || config.length() == 0)
-            throw new IOException("failed to prepare Mono runtime configuration: " + config);
-        if (config.isFile()) {
-            // P/Invoke names: Android's libc is libc.so (libdl, libm likewise; pthread is inside libc),
-            // not the glibc sonames the Linux config and Linux mods use (BepInEx calls uname() through
-            // "libc.so.6"). Under box64 those names reached box64's own libraries. Names handed to
-            // dlopen() itself (MonoMod's DynDll) never meet the dllmap: dlopen goes to il2mono's
-            // il2mono_dlopen, which translates them.
-            String text = new String(readFile(config), StandardCharsets.UTF_8)
+        File staging = new File(workDir, "etc.tmp");
+        File backup = new File(workDir, "etc.bak");
+        if (staging.exists()) deleteTree(staging);
+        if (backup.exists()) deleteTree(backup);
+        try {
+            copyTree(src, staging);
+            File config = new File(staging, "mono/config");
+            if (!config.isFile() || config.length() == 0)
+                throw new IOException("failed to stage Mono runtime configuration: " + config);
+
+            // Android uses libc.so/libdl.so/libm.so, not the Linux glibc sonames. Calls to dlopen
+            // itself are routed through il2mono_dlopen for MonoMod's DynDll compatibility.
+            String original = new String(readFile(config), StandardCharsets.UTF_8);
+            if (!original.contains("</configuration>"))
+                throw new IOException("Mono runtime config has no closing configuration element");
+            String text = original
                     .replace("$mono_libdir/libmono-native.so", "libmono-native.so")
                     .replace("target=\"libc.so.6\"", "target=\"libc.so\"")
                     .replace("</configuration>",
@@ -682,15 +689,37 @@ public final class NativeEngine {
                             + "\t<dllmap dll=\"libdl\">" + DLOPEN_ENTRY + "</dllmap>\n"
                             + "\t<dllmap dll=\"libm.so.6\" target=\"libm.so\"/>\n"
                             + "\t<dllmap dll=\"libpthread.so.0\" target=\"libc.so\"/>\n"
-                            // PlayFab Party (crossplay): Valheim's PlayFabParty.dll asks for the Linux
-                            // file name; the Android build is libparty.so (NativeUnityActivity.loadParty).
+                            // PlayFab Party asks for the Linux library name; Android ships libparty.so.
                             + "\t<dllmap dll=\"libParty.so\" target=\"libparty.so\"/>\n"
                             + "</configuration>");
             try (OutputStream out = new FileOutputStream(config)) {
                 out.write(text.getBytes(StandardCharsets.UTF_8));
+                out.flush();
             }
+            if (config.length() == 0 || !text.contains("dll=\"libdl.so.2\"")
+                    || !text.contains("target=\"libparty.so\""))
+                throw new IOException("staged Mono runtime config failed validation");
+
+            boolean hadDst = dst.exists();
+            if (hadDst && !dst.renameTo(backup))
+                throw new IOException("cannot preserve previous Mono runtime config " + dst);
+            if (!staging.renameTo(dst)) {
+                if (hadDst && !backup.renameTo(dst))
+                    Log.e(TAG, "failed to restore previous Mono runtime config from " + backup);
+                throw new IOException("cannot install staged Mono runtime config " + staging);
+            }
+            if (backup.exists()) {
+                try { deleteTree(backup); }
+                catch (IOException e) { Log.w(TAG, "could not remove old Mono config backup " + backup, e); }
+            }
+            Log.i(TAG, "Mono runtime config prepared transactionally");
+            com.valdroid.LauncherLog.line("native Mono runtime config ready");
+            return dst;
+        } catch (IOException | RuntimeException e) {
+            try { if (staging.exists()) deleteTree(staging); }
+            catch (IOException cleanup) { e.addSuppressed(cleanup); }
+            throw e;
         }
-        return dst;
     }
 
     // ---- small file helpers -------------------------------------------------------------------
