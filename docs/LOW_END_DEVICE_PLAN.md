@@ -85,3 +85,25 @@ Run automated build/tests and maintain a device/result matrix. Keep changes isol
 ## Safety and scope
 
 This fork does not include Valheim game files. Use a legally obtained game copy and trusted upstream releases. This branch is not yet a compatible replacement APK; it is a development plan until code changes are built and tested on real devices.
+
+
+## Implemented engineering change — native startup preparation hardening
+
+Commit: `dc78daf8739b53dffeba323d489e8e0d3981f017`
+
+Changes in `NativeEngine.java`:
+
+- Native Unity player assets are now streamed into the stored ZIP in two passes (CRC then write), instead of loading each complete asset into a byte array. This removes a potentially large transient heap allocation during archive preparation.
+- The generated data archive is checked for a valid ZIP central directory and the three required Unity entries before it can be mounted.
+- A cached archive that fails validation is rebuilt instead of being trusted solely because its timestamp stamp matches.
+- New archives are built as temporary files and validated before replacing the previous archive. The previous archive is kept as a backup until the replacement succeeds.
+- Missing or empty core Unity data files and unreadable data directories now fail early with an actionable exception instead of silently producing an incomplete archive.
+- Mono override extraction is staged in a separate directory and swapped into place only after all files are copied and checked. Failed extraction leaves the previous override directory intact.
+- Mono runtime configuration is now required and checked before the native Unity activity is launched; recursive copy failures are no longer silently ignored.
+
+### Validation status
+
+- Source-level checks confirmed the intended streaming, cache validation, staged extraction, and backup paths are present on this branch.
+- No GitHub Actions workflow ran for this commit; the repository returned no push workflow runs.
+- This environment has not run the Android Gradle build or device tests. The change is committed but is **not yet build-verified or runtime-verified**.
+- This work reduces avoidable preparation-time memory spikes and prevents several incomplete/corrupt preparation states. It does not prove that Unity itself can run within 3 GB physical RAM, nor does it claim to fix a later native/GPU crash.
