@@ -112,7 +112,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: valdroid-debug-${{ steps.app_version.outputs.name }}
-          path: app/build/outputs/apk/debug/valdroid-debug-${{ steps.app_version.outputs.name }}.apk
+          path: app/build/outputs/apk/debug/valdroid-debug-*.apk
           retention-days: 30
 
       - name: Build Release APK
