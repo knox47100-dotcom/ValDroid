@@ -94,6 +94,9 @@ jobs:
       - name: Clean
         run: ./gradlew clean
 
+      - name: Run JVM unit tests
+        run: ./gradlew testDebugUnitTest
+
       - name: Build Debug APK
         run: ./gradlew assembleDebug
         env:
