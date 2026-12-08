@@ -320,15 +320,17 @@ public class GameLauncher {
                     ValDroidApplication.APP.getSystemService(android.content.Context.ACTIVITY_SERVICE);
             android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
             if (am != null) am.getMemoryInfo(mi);
-            File lowRamMarker = new File(gameInstance.getGamePath(), ".valdroid-lowram-gfx-v1");
+            // v2 deliberately reapplies the emergency preset once: v1 used 270p, which
+            // still left the Mali-G57 device at the LMK edge during Unity's texture upload peak.
+            File lowRamMarker = new File(gameInstance.getGamePath(), ".valdroid-lowram-gfx-v2");
             if (mi.totalMem > 0 && mi.totalMem <= 4L * 1024L * 1024L * 1024L && !lowRamMarker.isFile()) {
                 com.valdroid.ValheimInstanceSetup.applyGraphicsPreset(
                         new File(gameInstance.getGamePath()), com.valdroid.InstanceSettings.GFX_MINIMAL);
                 try (java.io.FileOutputStream marker = new java.io.FileOutputStream(lowRamMarker)) {
-                    marker.write("270p/30fps low-memory profile applied\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    marker.write("240p/30fps low-memory profile applied\\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 }
-                Log.i(TAG, "low-RAM profile applied once: physicalRAM="
-                        + (mi.totalMem / (1024 * 1024)) + "MB, 270p, 30 FPS cap");
+                Log.i(TAG, "low-RAM v2 profile applied once: physicalRAM="
+                        + (mi.totalMem / (1024 * 1024)) + "MB, 240p, 30 FPS cap");
             }
         } catch (Throwable t) {
             Log.w(TAG, "low-RAM profile could not be applied", t);
@@ -427,11 +429,11 @@ public class GameLauncher {
         switch (gameInstance.settings().getTexTier()) {
             case com.valdroid.InstanceSettings.TEX_ULTRA:
                 Os.setenv("RIMDROID_TEX_SHRINK", "2", true);
-                Os.setenv("RIMDROID_TEX_DEEP_MIN", "2048", true);
+                Os.setenv("RIMDROID_TEX_DEEP_MIN", "1024", true);
                 break;
             case com.valdroid.InstanceSettings.TEX_LOW:
                 Os.setenv("RIMDROID_TEX_SHRINK", "2", true);
-                Os.setenv("RIMDROID_TEX_DEEP_MIN", "4096", true);
+                Os.setenv("RIMDROID_TEX_DEEP_MIN", "1024", true);
                 break;
             default:
                 Os.setenv("RIMDROID_TEX_SHRINK", "1", true);
@@ -555,7 +557,7 @@ public class GameLauncher {
                 // Fast EAC alpha encoder on low-memory phones: Valheim's upload stream contains
                 // thousands of tiny mip blocks; exhaustive alpha table search cost 38s in the
                 // POCO C71 field report. Keep the quality search on larger devices.
-                if (new java.io.File(gameInstance.getGamePath(), ".valdroid-lowram-gfx-v1").isFile()) {
+                if (new java.io.File(gameInstance.getGamePath(), ".valdroid-lowram-gfx-v2").isFile()) {
                     Os.setenv("RIMDROID_ETC2_FAST", "1", true);
                     android.util.Log.i("ValDroid", "GameLauncher: fast ETC2 alpha encoder enabled for low-RAM device");
                 } else {
