@@ -36,6 +36,18 @@ This branch is an experimental research track for improving ValDroid's startup r
 - `NativeEngine.prepare(...)` builds/extracts native-engine data before starting the Unity activity. This is a key startup and storage-I/O path to profile.
 - The Unity player runs in a separate Android process (`:unity`), so diagnostics must capture both launcher and Unity-process failures.
 
+## Evidence from the user's existing Valheim ZIP (2026-12-08)
+
+- Archive: `Download/1DM/Compressed/Valheim-apkvision.zip`; size reported by Termux: 3.8 GB.
+- `unzip -t` completed with `No errors detected in compressed data`.
+- `steam_appid.txt`: `892970` (Valheim).
+- `valheim_Data/globalgamemanagers` begins with `6000.0.75f1`; this is the authoritative Unity player/build version found in the serialized game data.
+- `UnityPlayer.so` contains a stray `2018.3.0a1` string, but this is not the game's active Unity version; do not use it for compatibility decisions.
+- `valheim_Data/boot.config` build GUID: `35e36612996e42abab39197762489a2d`.
+- The upstream `downloads/known_good.json` currently pins Valheim `1.0.21`, Steam build `26249040`, manifest `4702704970510748940`, Unity `6000.0.75f1`. The user's ZIP matches the known-good Unity version, but the game's exact Steam build/version is not yet proven from the extracted strings alone.
+- Upstream `SteamDownloadSpike.java` documents that the 2026-11-26 update moved Valheim to Unity `6000.0.85f1`, which fails to initialize with the bundled `6000.0.75f1` native player. This supports version mismatch as a startup cause for newer builds, but does not establish the cause of this user's earlier red-splash crash.
+- The 3.8 GB ZIP is a Linux x86_64 game package (contains `valheim.x86_64` and `UnityPlayer.so`), not an Android APK. The separate 9.2 MB file at `Download/Valheim-apkvision.zip` failed ZIP central-directory validation and must not be treated as a valid game archive.
+
 ## Test protocol
 
 For each test, record:
