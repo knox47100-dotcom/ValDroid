@@ -1,0 +1,75 @@
+# Low-end Android compatibility work
+
+This branch is an experimental research track for improving ValDroid's startup reliability and measuring whether lower-memory Android devices can run it.
+
+## Baseline
+
+- Upstream: https://github.com/udarmolota/ValDroid
+- Fork: https://github.com/knox47100-dotcom/ValDroid
+- Starting point: upstream `main` at `ad0da59e8a58412043e9f39283c7a8a8c589a055`
+- Upstream release represented by this source tree: 0.2.1
+- Device under test: POCO C71, Unisoc T615, 3 GB physical RAM (+ 3 GB memory extension reported by owner)
+- Important constraint: memory extension is storage-backed swap/zRAM behavior and must not be counted as 6 GB of physical RAM.
+
+## Goals
+
+1. Make startup failures diagnosable from logs, with a clear distinction between launcher failure, Unity player initialization failure, graphics-driver failure, and low-memory process termination.
+2. Measure peak and steady-state memory use before attempting optimizations.
+3. Add safe, reversible low-memory profiles only where the code and Unity APIs support them.
+4. Improve Mali compatibility without breaking devices that already work.
+5. Keep the original engine paths and settings available as fallbacks.
+
+## Known upstream constraints and reported problems
+
+- Upstream README lists Android 11+, ARM64, 8 GB RAM and about 6 GB free storage as minimum requirements. A 3 GB physical-RAM device is therefore outside the supported baseline; successful launch is an experiment, not a promise.
+- Upstream describes Valheim as GPU-heavy on the native engine and CPU-heavy on the Box64 engine.
+- Upstream reports that the first launch builds shader caches and can take longer.
+- Upstream release 0.2.1 pins native-engine-compatible Valheim 1.0.21 because a newer Unity game update could not initialize on that native player.
+- Issue #24 reports crashes during some mod installations and mods not appearing in-game: https://github.com/udarmolota/ValDroid/issues/24
+- Issue #19 reports keyboard text input failure on an Exynos/Mali device: https://github.com/udarmolota/ValDroid/issues/19
+- Issue #11 documents duplicated gamepad input on an earlier build: https://github.com/udarmolota/ValDroid/issues/11
+
+## Initial code observations
+
+- `NativeUnityActivity` already forwards Android low-memory callbacks to Unity using `onTrimMemory(...Critical)`.
+- `GameLauncher` already writes a launch configuration and preserves launcher logs across launches. We should extend this diagnostic path rather than add a second logging system.
+- `NativeEngine.prepare(...)` builds/extracts native-engine data before starting the Unity activity. This is a key startup and storage-I/O path to profile.
+- The Unity player runs in a separate Android process (`:unity`), so diagnostics must capture both launcher and Unity-process failures.
+
+## Test protocol
+
+For each test, record:
+- exact APK version and build/commit ID;
+- Valheim game build and engine path (Native or Box64);
+- Android version, SoC, GPU renderer and physical RAM;
+- free internal storage before launch;
+- graphics preset, render scale, FPS cap, Vulkan compatibility setting and mods enabled;
+- whether the app closes, freezes on the logo, reaches the menu, or enters a world;
+- launcher log and Android logcat around the failure;
+- memory (PSS/RSS) and temperature at launch, menu, and after 10 minutes where measurable.
+
+Do not delete game data or saves during diagnosis. Export/backup saves before changing engines or game files.
+
+## Planned milestones
+
+### M0 — Reproducible baseline
+Collect a clean, trusted build and game version; capture logs from first launch and subsequent launch. Verify the APK signature and avoid modified repacks.
+
+### M1 — Startup diagnosis
+Trace the path from instance validation through data archive creation, process launch, Unity initialization, graphics initialization and first scene. Improve error reporting only after identifying the missing diagnostic.
+
+### M2 — Memory profiling
+Measure launcher and Unity process memory separately. Identify large allocations, duplicate buffers, archive extraction peaks and caches. Do not lower requirements or claim compatibility without repeatable measurements.
+
+### M3 — Conservative low-memory profile
+Prototype reversible settings (resolution/render scale, texture tier, FPS cap, optional background pause) and verify each against memory, stability and thermal behavior. Avoid undocumented system-property tweaks.
+
+### M4 — Mali compatibility
+Reproduce driver-specific failures and test the existing Vulkan compatibility policy before changing renderer defaults.
+
+### M5 — Regression testing
+Run automated build/tests and maintain a device/result matrix. Keep changes isolated in small commits.
+
+## Safety and scope
+
+This fork does not include Valheim game files. Use a legally obtained game copy and trusted upstream releases. This branch is not yet a compatible replacement APK; it is a development plan until code changes are built and tested on real devices.
