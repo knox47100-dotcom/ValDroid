@@ -322,12 +322,12 @@ public class GameLauncher {
             if (am != null) am.getMemoryInfo(mi);
             // v2 deliberately reapplies the emergency preset once: v1 used 270p, which
             // still left the Mali-G57 device at the LMK edge during Unity's texture upload peak.
-            File lowRamMarker = new File(gameInstance.getGamePath(), ".valdroid-lowram-gfx-v2");
+            File lowRamMarker = new File(gameInstance.getGamePath(), ".valdroid-lowram-gfx-v3");
             if (mi.totalMem > 0 && mi.totalMem <= 4L * 1024L * 1024L * 1024L && !lowRamMarker.isFile()) {
                 com.valdroid.ValheimInstanceSetup.applyGraphicsPreset(
                         new File(gameInstance.getGamePath()), com.valdroid.InstanceSettings.GFX_MINIMAL);
                 try (java.io.FileOutputStream marker = new java.io.FileOutputStream(lowRamMarker)) {
-                    marker.write("240p/30fps low-memory profile applied\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    marker.write("240p/30fps + aggressive texture profile applied\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 }
                 Log.i(TAG, "low-RAM v2 profile applied once: physicalRAM="
                         + (mi.totalMem / (1024 * 1024)) + "MB, 240p, 30 FPS cap");
@@ -439,6 +439,16 @@ public class GameLauncher {
                 Os.setenv("RIMDROID_TEX_SHRINK", "1", true);
                 Os.setenv("RIMDROID_TEX_DEEP_MIN", "4096", true);
                 break;
+        }
+        // POCO C71 / <=4GB physical-RAM emergency path: override every texture tier.
+        // Quarter large mip chains earlier; the setting is deliberately independent of
+        // the UI tier so a saved "High" preference cannot silently undo the low-RAM profile.
+        boolean lowRamProfile = new java.io.File(gameInstance.getGamePath(),
+                ".valdroid-lowram-gfx-v3").isFile();
+        if (lowRamProfile) {
+            Os.setenv("RIMDROID_TEX_SHRINK", "2", true);
+            Os.setenv("RIMDROID_TEX_DEEP_MIN", "256", true);
+            android.util.Log.i("ValDroid", "GameLauncher: low-RAM texture override: quarter mips from 256px");
         }
         // RimWorld 1.6 GLES pivot: presence of an "rd_force_gles" marker denies Vulkan to Unity
         // (my_vkCreateInstance -> VK_ERROR_INCOMPATIBLE_DRIVER) so its auto graphics-API selection
@@ -557,7 +567,7 @@ public class GameLauncher {
                 // Fast EAC alpha encoder on low-memory phones: Valheim's upload stream contains
                 // thousands of tiny mip blocks; exhaustive alpha table search cost 38s in the
                 // POCO C71 field report. Keep the quality search on larger devices.
-                if (new java.io.File(gameInstance.getGamePath(), ".valdroid-lowram-gfx-v2").isFile()) {
+                if (new java.io.File(gameInstance.getGamePath(), ".valdroid-lowram-gfx-v3").isFile()) {
                     Os.setenv("RIMDROID_ETC2_FAST", "1", true);
                     android.util.Log.i("ValDroid", "GameLauncher: fast ETC2 alpha encoder enabled for low-RAM device");
                 } else {
@@ -576,7 +586,7 @@ public class GameLauncher {
                 // On <=4GB devices, also compress medium-sized uncompressed BC7 fallbacks.
                 // The 256px floor trades a little first-load CPU time for a smaller Mali texture heap;
                 // the on-disk ETC2 cache avoids repeating the encode on later launches.
-                if (new java.io.File(gameInstance.getGamePath(), ".valdroid-lowram-gfx-v1").isFile()) {
+                if (new java.io.File(gameInstance.getGamePath(), ".valdroid-lowram-gfx-v3").isFile()) {
                     Os.setenv("RIMDROID_GLT_ETC2_UNCOMP_MIN", "256", true);
                     android.util.Log.i("ValDroid", "GameLauncher: low-RAM ETC2 floor=256px");
                 } else {
