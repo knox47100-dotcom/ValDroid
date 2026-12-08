@@ -171,7 +171,10 @@ public final class NativeEngine {
         intent.putExtra(EXTRA_DISPLAY_MODE, displayMode);
         // "Keep running in the background" (a hosted world): the player goes on off screen, with this
         // notification meanwhile (NativeUnityActivity, BackgroundRunService).
-        if (instance.settings().isKeepRunningInBackground())
+        // A 3-4 GB phone cannot afford to keep the full Unity world awake off-screen.
+        // On low-memory devices, always let Unity pause normally instead of starting the
+        // foreground service and holding a wake lock in the same memory-constrained process.
+        if (!isLowMemoryDevice(context) && instance.settings().isKeepRunningInBackground())
             intent.putExtra(EXTRA_BACKGROUND_TEXT, context.getString(com.valdroid.R.string.keep_running_notice));
         // Unity's own command line (the player reads the "unity" extra): ours (below), then the instance's
         // environment field for tests, VALDROID_UNITY_ARGS=-force-gfx-direct,-other (commas for spaces).
@@ -310,11 +313,14 @@ public final class NativeEngine {
                 w = Math.round((float) sLong * h / sShort);
             } else {
                 float scale = is.getEffectiveRenderScale(sLong, sShort);
-                // Keep the Android surface output intact, but cap the internal render target at
-                // half resolution on <=4 GB devices to reduce GPU allocations and bandwidth.
-                if (lowMemoryDevice) scale = Math.min(scale, 0.50f);
                 w = Math.round(sLong * scale);
                 h = Math.round(sShort * scale);
+            }
+            // Apply the low-memory cap after either resolution path; the previous placement
+            // let a saved fixed-resolution mode bypass the 50% render-target limit.
+            if (lowMemoryDevice) {
+                w = Math.max(320, Math.round(w * 0.50f));
+                h = Math.max(240, Math.round(h * 0.50f));
             }
             env.add("VALDROID_SCREEN_WIDTH=" + w);
             env.add("VALDROID_SCREEN_HEIGHT=" + h);
