@@ -26,6 +26,8 @@
 // field log states the price outright — and doubles as the build fingerprint (version strings
 // don't change between test builds; the watchdog taught us that lesson).
 static uint64_t rd_etc2_total_ns = 0;
+static _Thread_local uint8_t* ebuf = NULL;
+static _Thread_local size_t ecap = 0;
 uint64_t rd_etc2_total_ms(void) { return rd_etc2_total_ns / 1000000u; }
 
 /* Drop oversized per-thread upload buffers after GL has consumed the encoded bytes.
@@ -245,7 +247,6 @@ static void rd_eac_encode_block(const uint8_t a[16], uint8_t out[8]) {
 const void* rd_etc2_encode(uint32_t etc2fmt, int32_t w, int32_t h, const uint8_t* rgba, size_t* out_sz) {
     struct timespec t0, t1;
     clock_gettime(CLOCK_MONOTONIC, &t0);
-    static _Thread_local uint8_t* ebuf = NULL; static _Thread_local size_t ecap = 0;
     const int alpha = (etc2fmt == 0x9278u || etc2fmt == 0x9279u);
     const int bs = alpha ? 16 : 8;
     const int bw = (w + 3) / 4, bh = (h + 3) / 4;
