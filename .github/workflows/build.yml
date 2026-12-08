@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [ main, master, low-end-device-lab ]
   workflow_dispatch:
+    inputs:
+      build_native_engine:
+        description: 'Prepare and compile the experimental native Unity player (downloads Unity Android Support)'
+        required: true
+        type: boolean
+        default: true
 
 jobs:
   build:
@@ -54,21 +60,21 @@ jobs:
       # Input System sources from Unity's package registry): tools/unity-native/prepare_unity_module.sh.
       # No Unity file is stored in this repository.
       - name: Cache Unity Android Support package
-        if: vars.NATIVE_ENGINE == 'true'
+        if: vars.NATIVE_ENGINE == 'true' || inputs.build_native_engine
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/unity-android-support.pkg
           key: unity-android-support-6000.0.75f1-26349cd2a5c8
 
       - name: Cache PlayFab Party release
-        if: vars.NATIVE_ENGINE == 'true'
+        if: vars.NATIVE_ENGINE == 'true' || inputs.build_native_engine
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/playfab-party-android.zip
           key: playfab-party-android-1.10.17
 
       - name: Prepare the native engine module
-        if: vars.NATIVE_ENGINE == 'true'
+        if: vars.NATIVE_ENGINE == 'true' || inputs.build_native_engine
         run: |
           set -euo pipefail
           PKG="$RUNNER_TEMP/unity-android-support.pkg"
@@ -125,6 +131,12 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
           APK: app/build/outputs/apk/release/valdroid-release-${{ steps.app_version.outputs.name }}.apk
         run: |
+          if [ -z "$SIGNING_KEY_BASE64" ] || [ -z "$SIGNING_STORE_PASSWORD" ] \
+              || [ -z "$SIGNING_KEY_ALIAS" ] || [ -z "$SIGNING_KEY_PASSWORD" ]; then
+            echo "::warning::Release signing secrets are not configured; uploading an unsigned release APK."
+            exit 0
+          fi
+          set -euo pipefail
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
           KEY="$RUNNER_TEMP/release.p12"
           echo "$SIGNING_KEY_BASE64" | base64 -d > "$KEY"
