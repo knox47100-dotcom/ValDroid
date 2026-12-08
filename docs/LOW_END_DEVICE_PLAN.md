@@ -105,6 +105,8 @@ Changes in `NativeEngine.java`:
 - Backup cleanup after a successful managed-override or Mono-config swap is best-effort; failure to remove an obsolete backup no longer turns a successful preparation into a launch failure.
 - Added JVM tests for Unity SerializedFile target-platform detection: Linux 64-bit little-/big-endian headers, Android headers, old format versions, truncated headers, and non-printable version strings.
 - The Android CI workflow now runs `testDebugUnitTest` before assembling the APK on `low-end-device-lab`.
+- The launcher records total/available system RAM, Android low-memory state, launcher PSS, and free storage immediately before native preparation begins.
+- The separate Unity process records its own PSS, Java heap use/cap, system available RAM, and trim-memory events at player startup and when Android signals memory pressure. This helps identify whether the process is killed under memory pressure rather than failing during an earlier preparation step.
 
 ## Build automation for this branch
 
