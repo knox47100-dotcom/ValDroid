@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
 /**
@@ -379,19 +380,30 @@ public final class NativeEngine {
             File f = new File(dataDir, rel);
             stamp = stamp * 31 + f.length() * 7 + f.lastModified();
         }
-        if (archive.isFile() && readStamp(stampFile) == stamp) return archive;
+        if (archive.isFile() && readStamp(stampFile) == stamp) {
+            if (isValidDataArchive(archive)) return archive;
+            Log.w(TAG, "cached Unity data archive is incomplete or invalid; rebuilding it");
+            com.valdroid.LauncherLog.line("native data archive cache failed validation; rebuilding");
+        }
+
+        // Fail before touching the last known-good archive if the source installation is incomplete.
+        for (String required : new String[] {
+                "globalgamemanagers", "ScriptingAssemblies.json", "RuntimeInitializeOnLoads.json"
+        }) {
+            File source = new File(dataDir, required);
+            if (!source.isFile() || source.length() == 0)
+                throw new IOException("required Unity data file is missing or empty: " + source);
+        }
 
         File tmp = new File(workDir, "data.zip.tmp");
+        if (tmp.exists() && !tmp.delete()) throw new IOException("cannot remove stale temporary archive " + tmp);
         AssetManager assets = context.getAssets();
         try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(tmp))) {
             List<String> playerFiles = new ArrayList<>();
             listAssets(assets, PLAYER_ASSETS, "", playerFiles);
+            if (playerFiles.isEmpty()) throw new IOException("native Unity player data assets are missing from the APK");
             for (String rel : playerFiles) {
-                byte[] bytes;
-                try (InputStream in = assets.open(PLAYER_ASSETS + "/" + rel)) {
-                    bytes = readAll(in);
-                }
-                putStored(zip, "assets/bin/Data/" + rel, bytes);
+                putStoredAsset(zip, assets, PLAYER_ASSETS + "/" + rel, "assets/bin/Data/" + rel);
             }
             for (String rel : gameFiles) {
                 if (isExcluded(rel)) continue;
@@ -405,11 +417,48 @@ public final class NativeEngine {
                 }
             }
         }
-        if (archive.exists() && !archive.delete()) throw new IOException("cannot replace " + archive);
-        if (!tmp.renameTo(archive)) throw new IOException("cannot rename " + tmp);
+        if (!isValidDataArchive(tmp)) {
+            if (tmp.exists()) tmp.delete();
+            throw new IOException("new Unity data archive failed validation; previous archive was preserved");
+        }
+
+        // Replace transactionally: never delete the working archive until the new one is complete
+        // and its ZIP directory plus required Unity entries have been checked.
+        File backup = new File(workDir, "data.zip.bak");
+        if (backup.exists() && !backup.delete()) throw new IOException("cannot remove old archive backup " + backup);
+        boolean hadArchive = archive.isFile();
+        if (hadArchive && !archive.renameTo(backup))
+            throw new IOException("cannot preserve previous Unity data archive " + archive);
+        if (!tmp.renameTo(archive)) {
+            if (hadArchive && !backup.renameTo(archive))
+                Log.e(TAG, "failed to restore previous Unity data archive from " + backup);
+            throw new IOException("cannot install validated Unity data archive " + tmp);
+        }
+        if (backup.exists() && !backup.delete()) Log.w(TAG, "could not remove old archive backup " + backup);
         writeStamp(stampFile, stamp);
-        Log.i(TAG, "built " + archive + " (" + archive.length() / (1024 * 1024) + " MB)");
+        Log.i(TAG, "built and validated " + archive + " (" + archive.length() / (1024 * 1024) + " MB)");
+        com.valdroid.LauncherLog.line("native data archive ready: " + archive.length() / (1024 * 1024) + " MB");
         return archive;
+    }
+
+    /** Validate the ZIP directory and the minimum Unity files before mounting it as the APK. */
+    private static boolean isValidDataArchive(File file) {
+        if (!file.isFile() || file.length() < 1024) return false;
+        String[] required = {
+                "assets/bin/Data/globalgamemanagers",
+                "assets/bin/Data/ScriptingAssemblies.json",
+                "assets/bin/Data/RuntimeInitializeOnLoads.json"
+        };
+        try (ZipFile zip = new ZipFile(file)) {
+            for (String name : required) {
+                ZipEntry entry = zip.getEntry(name);
+                if (entry == null || entry.isDirectory() || entry.getSize() <= 0) return false;
+            }
+            return true;
+        } catch (IOException e) {
+            Log.w(TAG, "Unity data archive validation failed: " + e);
+            return false;
+        }
     }
 
     // The bridge assembly (ValDroidBridge.dll: virtual gamepad, keyboard and mouse) is not part of the
@@ -469,6 +518,38 @@ public final class NativeEngine {
                 ? (head[off] & 0xff) | ((head[off + 1] & 0xff) << 8) | ((head[off + 2] & 0xff) << 16) | ((head[off + 3] & 0xff) << 24)
                 : ((head[off] & 0xff) << 24) | ((head[off + 1] & 0xff) << 16) | ((head[off + 2] & 0xff) << 8) | (head[off + 3] & 0xff);
         return target == TARGET_LINUX64 ? off : -1;
+    }
+
+    // AssetManager streams can contain large Unity player assets. STORED ZIP entries need their CRC
+    // first, so read the asset twice rather than buffering the whole file in a byte[] (large transient
+    // allocations were especially harmful on low-memory phones).
+    private static void putStoredAsset(ZipOutputStream zip, AssetManager assets, String assetPath,
+                                       String entryName) throws IOException {
+        CRC32 crc = new CRC32();
+        long size = 0;
+        byte[] buf = new byte[1 << 16];
+        try (InputStream in = assets.open(assetPath)) {
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                if (n == 0) continue;
+                crc.update(buf, 0, n);
+                size += n;
+            }
+        }
+        if (size == 0) throw new IOException("empty Unity player asset: " + assetPath);
+        ZipEntry entry = new ZipEntry(entryName);
+        entry.setMethod(ZipEntry.STORED);
+        entry.setSize(size);
+        entry.setCompressedSize(size);
+        entry.setCrc(crc.getValue());
+        zip.putNextEntry(entry);
+        try (InputStream in = assets.open(assetPath)) {
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                if (n > 0) zip.write(buf, 0, n);
+            }
+        }
+        zip.closeEntry();
     }
 
     // Writes a file as a STORED entry; a Linux-tagged serialized file gets its target set to Android
@@ -576,9 +657,9 @@ public final class NativeEngine {
 
     // ---- small file helpers -------------------------------------------------------------------
 
-    private static void listFiles(File dir, String prefix, List<String> out) {
+    private static void listFiles(File dir, String prefix, List<String> out) throws IOException {
         File[] kids = dir.listFiles();
-        if (kids == null) return;
+        if (kids == null) throw new IOException("cannot read Unity data directory: " + dir);
         for (File k : kids) {
             String rel = prefix + k.getName();
             if (k.isDirectory()) listFiles(k, rel + "/", out);
