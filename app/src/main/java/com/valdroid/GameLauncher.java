@@ -562,6 +562,15 @@ public class GameLauncher {
                 // Both ETC2 paths follow the one switch in Settings -> Texture compression ("Enable
                 // ETC2 compression", default on); the extra-env field is applied later and still wins.
                 Os.setenv("RIMDROID_GLT_ETC2_UNCOMP", etc2, true);
+                // On <=4GB devices, also compress medium-sized uncompressed BC7 fallbacks.
+                // The 256px floor trades a little first-load CPU time for a smaller Mali texture heap;
+                // the on-disk ETC2 cache avoids repeating the encode on later launches.
+                if (new java.io.File(gameInstance.getGamePath(), ".valdroid-lowram-gfx-v1").isFile()) {
+                    Os.setenv("RIMDROID_GLT_ETC2_UNCOMP_MIN", "256", true);
+                    android.util.Log.i("ValDroid", "GameLauncher: low-RAM ETC2 floor=256px");
+                } else {
+                    Os.unsetenv("RIMDROID_GLT_ETC2_UNCOMP_MIN");
+                }
                 // Where the encodes are kept between launches, so each texture is encoded once and
                 // read back afterwards. The path is passed explicitly rather than derived inside
                 // box64: app data lives under /data/user/0/... on some devices and /data/data/...
