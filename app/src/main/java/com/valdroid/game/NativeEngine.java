@@ -640,9 +640,10 @@ public final class NativeEngine {
      * file is not one: 48-byte header, then the unityVersion C string, then int32 target.
      */
     static int targetPlatformOffset(byte[] head, int length) {
-        if (length < 64) return -1;
+        if (head == null || length < 64 || length > head.length) return -1;
         int version = ((head[8] & 0xff) << 24) | ((head[9] & 0xff) << 16) | ((head[10] & 0xff) << 8) | (head[11] & 0xff);
         if (version < 22 || version > 64) return -1;
+        if (head[16] != 0 && head[16] != 1) return -1;
         int end = 48;
         while (end < length && end < 120 && head[end] != 0) {
             if (head[end] < 0x20 || head[end] > 0x7e) return -1; // printable, e.g. "6000.0.75f1"
