@@ -28,6 +28,17 @@
 static uint64_t rd_etc2_total_ns = 0;
 uint64_t rd_etc2_total_ms(void) { return rd_etc2_total_ns / 1000000u; }
 
+/* Drop oversized per-thread upload buffers after GL has consumed the encoded bytes.
+ * On low-RAM Mali devices a single 4096x4096 RGBA ETC2 image pins 16 MiB per GL
+ * thread indefinitely otherwise. Keep small buffers for normal mip uploads. */
+void rd_etc2_trim_buffer(void) {
+    if (ecap > (8u << 20)) {
+        free(ebuf);
+        ebuf = NULL;
+        ecap = 0;
+    }
+}
+
 static const int rd_etc1_mod[8][2] = {{2,8},{5,17},{9,29},{13,42},{18,60},{24,80},{33,106},{47,183}};
 static const int8_t rd_eac_mod[16][8] = {
     {-3,-6,-9,-15,2,5,8,14},{-3,-7,-10,-13,2,6,9,12},{-2,-5,-8,-13,1,4,7,12},{-2,-4,-6,-13,1,3,5,12},
