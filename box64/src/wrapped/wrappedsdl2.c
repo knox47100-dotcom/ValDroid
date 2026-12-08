@@ -1571,6 +1571,16 @@ static int rd_upload_bpp(uint32_t fmt, uint32_t type) {
 // our own pid reads as much as is committed and STOPS at any unreadable page instead of
 // faulting; unreadable stretches are zero-filled — byte-exact Linux semantics. Loud log keeps
 // the numbers visible. Static buffer reuse is safe: the translator path is single-threaded.
+static _Thread_local void* rd_glt_bounce_scratch = NULL;
+static _Thread_local size_t rd_glt_bounce_scratch_cap = 0;
+static void rd_glt_bounce_scratch_trim(void) {
+    // Retain small buffers to avoid allocator churn; release oversized high-water marks.
+    if (rd_glt_bounce_scratch_cap > (32u << 20)) {
+        free(rd_glt_bounce_scratch);
+        rd_glt_bounce_scratch = NULL;
+        rd_glt_bounce_scratch_cap = 0;
+    }
+}
 static const void* rd_glt_bounce_bytes(const void* px, size_t sz, int32_t w, int32_t h, uint32_t fmt, uint32_t type) {
     if (!rd_glt_on() || !px || !sz || sz > (64u << 20)) return px;
     // 'pixels' is a PBO offset when an unpack buffer is bound — reading it here would fault on US.
@@ -1582,15 +1592,15 @@ static const void* rd_glt_bounce_bytes(const void* px, size_t sz, int32_t w, int
     // could realloc/overwrite the pixels thread A was still handing to the driver — the prime
     // suspect for the random solid-color texture on the Tecno. Per-thread scratch costs one extra
     // allocation in threaded mode and nothing in single-threaded mode.
-    static _Thread_local void* buf = NULL; static _Thread_local size_t cap = 0;
-    if (cap < sz + 4096) {
-        void* nb = realloc(buf, sz + 4096);
+    if (rd_glt_bounce_scratch_cap < sz + 4096) {
+        void* nb = realloc(rd_glt_bounce_scratch, sz + 4096);
         if (!nb) return px;
-        buf = nb; cap = sz + 4096;
+        rd_glt_bounce_scratch = nb;
+        rd_glt_bounce_scratch_cap = sz + 4096;
     }
     size_t done = 0, zeroed = 0;
     const char* base = (const char*)px;
-    char* dst = (char*)buf;
+    char* dst = (char*)rd_glt_bounce_scratch;
     while (done < sz) {
         struct iovec lio = { dst + done, sz - done };
         struct iovec rio = { (void*)(base + done), sz - done };
@@ -1609,7 +1619,7 @@ static const void* rd_glt_bounce_bytes(const void* px, size_t sz, int32_t w, int
         if (n < 24) { n++; printf_log(LOG_NONE, "RIMDROID GLT-BOUNCE HOLEY SOURCE: %dx%d fmt=0x%x type=0x%x size=%zu, %zu bytes unreadable and zero-filled (px=%p)\n",
                                       w, h, fmt, type, sz, zeroed, px); fflush(NULL); }
     }
-    return buf;
+    return rd_glt_bounce_scratch;
 }
 // ---- S3TC/DXT software decode for translator + non-Adreno GPUs (2026-08-11) -------------------
 // Field: Mali-G615 (Infinix Note 50s) on MobileGlues = pitch-black WORLD with a live UI. Unity's
@@ -1689,14 +1699,28 @@ static void rd_s3tc_decode(uint32_t fmt, int32_t w, int32_t h, const uint8_t* sr
     }
 }
 /* Decode into a reusable buffer; returns NULL on OOM/oversize. Single-threaded path. */
+static _Thread_local uint8_t* rd_s3tc_decode_scratch = NULL;
+static _Thread_local size_t rd_s3tc_decode_scratch_cap = 0;
+static void rd_s3tc_decode_scratch_trim(void) {
+    // Keep ordinary scratch for reuse, but do not pin a large texture peak for the whole session.
+    if (rd_s3tc_decode_scratch_cap > (32u << 20)) {
+        free(rd_s3tc_decode_scratch);
+        rd_s3tc_decode_scratch = NULL;
+        rd_s3tc_decode_scratch_cap = 0;
+    }
+}
 static uint8_t* rd_s3tc_decode_buf(uint32_t fmt, int32_t w, int32_t h, const void* src, size_t srcsz) {
-    static _Thread_local uint8_t* dbuf = NULL; static _Thread_local size_t dcap = 0;   // see bounce note
     size_t need = (size_t)w * (size_t)h * 4;
     if (!need || need > (256u << 20)) return NULL;
-    if (dcap < need) { void* nb = realloc(dbuf, need); if (!nb) return NULL; dbuf = (uint8_t*)nb; dcap = need; }
-    memset(dbuf, 0, need);
-    rd_s3tc_decode(fmt, w, h, (const uint8_t*)src, srcsz, dbuf);
-    return dbuf;
+    if (rd_s3tc_decode_scratch_cap < need) {
+        void* nb = realloc(rd_s3tc_decode_scratch, need);
+        if (!nb) return NULL;
+        rd_s3tc_decode_scratch = (uint8_t*)nb;
+        rd_s3tc_decode_scratch_cap = need;
+    }
+    memset(rd_s3tc_decode_scratch, 0, need);
+    rd_s3tc_decode(fmt, w, h, (const uint8_t*)src, srcsz, rd_s3tc_decode_scratch);
+    return rd_s3tc_decode_scratch;
 }
 static uint64_t rd_s3tc_decoded_n = 0;
 
@@ -1964,6 +1988,7 @@ static void rd_glTexSubImage2D(uint32_t target, int32_t level, int32_t xo, int32
                                  (unsigned long long)rd_etc2_total_ms()); fflush(NULL); }
                 rd_sub_account((uint64_t)w * h * 4);
                 p_rd_real_glCompressedTexSubImage2D(target, level, 0, 0, w, h, efmt, (int32_t)esz, enc);
+                rd_glt_bounce_scratch_trim();
                 rd_upload_exit(rd_up_tid);
                 return;
             }
@@ -1986,6 +2011,7 @@ static void rd_glTexSubImage2D(uint32_t target, int32_t level, int32_t xo, int32
     if (!p_rd_real_glTexSubImage2D && &g_zfa_handle && g_zfa_handle)
         p_rd_real_glTexSubImage2D = (void(*)(uint32_t,int32_t,int32_t,int32_t,int32_t,int32_t,uint32_t,uint32_t,const void*))dlsym(g_zfa_handle, "glTexSubImage2D");
     if (p_rd_real_glTexSubImage2D) p_rd_real_glTexSubImage2D(target, level, xo, yo, w, h, fmt, type, px);
+    rd_glt_bounce_scratch_trim();
 
     // MobileGlues 2.0 accepts Unity 2019's dynamic Alpha8/R8 atlas updates but
     // leaves the backend texture unchanged. Replay only that transfer directly
@@ -2060,6 +2086,7 @@ static void rd_glCompressedTexSubImage2D(uint32_t target, int32_t level, int32_t
             const void* hit = rd_etc2_lookup(&ck, data, (size_t)imageSize, fmt, efmt, w, h, &esz);
             if (hit && p_rd_real_glCompressedTexSubImage2D) {
                 p_rd_real_glCompressedTexSubImage2D(target, level, xo, yo, w, h, efmt, (int32_t)esz, hit);
+                rd_glt_bounce_scratch_trim();
                 rd_upload_exit(rd_up_tid);
                 return;
             }
@@ -2084,6 +2111,8 @@ static void rd_glCompressedTexSubImage2D(uint32_t target, int32_t level, int32_t
                     if (p_rd_real_glCompressedTexSubImage2D) {
                         p_rd_real_glCompressedTexSubImage2D(target, level, xo, yo, w, h, efmt, (int32_t)esz, enc);
                     }
+                    rd_s3tc_decode_scratch_trim();
+                    rd_glt_bounce_scratch_trim();
                     rd_upload_exit(rd_up_tid);
                     return;
                 }
@@ -2095,11 +2124,14 @@ static void rd_glCompressedTexSubImage2D(uint32_t target, int32_t level, int32_t
             if (p_rd_real_glTexSubImage2D) {
                 p_rd_real_glTexSubImage2D(target, level, xo, yo, w, h, 0x1908u /*RGBA*/, 0x1401u /*UNSIGNED_BYTE*/, dec);
             }
+            rd_s3tc_decode_scratch_trim();
+            rd_glt_bounce_scratch_trim();
             rd_upload_exit(rd_up_tid);
             return;
         }
     }
     if (p_rd_real_glCompressedTexSubImage2D) p_rd_real_glCompressedTexSubImage2D(target, level, xo, yo, w, h, fmt, imageSize, data);
+    rd_glt_bounce_scratch_trim();
     rd_upload_exit(rd_up_tid);
 }
 static void rd_glTexSubImage3D(uint32_t target, int32_t level, int32_t xo, int32_t yo, int32_t zo, int32_t w, int32_t h, int32_t d, uint32_t fmt, uint32_t type, const void* px) {
