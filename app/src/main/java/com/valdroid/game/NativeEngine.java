@@ -353,6 +353,23 @@ public final class NativeEngine {
             throw new IOException("cannot create managed override parent directory");
         File staging = new File(parent, "Managed.tmp");
         File backup = new File(parent, "Managed.bak");
+        if (!dir.exists() && backup.isDirectory()) {
+            File backupStamp = new File(backup, ".stamp");
+            boolean hasDll = false;
+            File[] recoveredFiles = backup.listFiles();
+            if (recoveredFiles != null) for (File item : recoveredFiles)
+                if (item.isFile() && item.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".dll"))
+                    hasDll = true;
+            if (hasDll && backupStamp.isFile() && backupStamp.length() > 0) {
+                if (!backup.renameTo(dir))
+                    throw new IOException("cannot restore previous managed overrides from " + backup);
+                Log.w(TAG, "restored managed overrides after interrupted replacement");
+            } else {
+                deleteTree(backup);
+            }
+        } else if (backup.exists()) {
+            deleteTree(backup);
+        }
         deleteTree(staging);
         if (!staging.mkdirs()) throw new IOException("cannot create " + staging);
         int dllCount = 0;
@@ -386,7 +403,10 @@ public final class NativeEngine {
             deleteTree(staging);
             throw new IOException("cannot install managed overrides " + staging);
         }
-        deleteTree(backup);
+        if (backup.exists()) {
+            try { deleteTree(backup); }
+            catch (IOException e) { Log.w(TAG, "could not remove old managed override backup " + backup, e); }
+        }
         Log.i(TAG, "extracted " + dllCount + " managed DLL overrides");
         com.valdroid.LauncherLog.line("native Mono overrides ready: " + dllCount + " DLLs");
         return dir;
@@ -405,6 +425,18 @@ public final class NativeEngine {
     private static File buildDataArchive(Context context, File dataDir, File workDir, long apkStamp) throws IOException {
         File archive = new File(workDir, "data.zip");
         File stampFile = new File(workDir, "data.zip.stamp");
+        File backup = new File(workDir, "data.zip.bak");
+        if (!archive.exists() && backup.isFile()) {
+            if (isValidDataArchive(backup)) {
+                if (!backup.renameTo(archive))
+                    throw new IOException("cannot restore previous Unity data archive from " + backup);
+                Log.w(TAG, "restored Unity data archive after interrupted replacement");
+            } else {
+                if (!backup.delete()) throw new IOException("cannot remove invalid archive backup " + backup);
+            }
+        } else if (backup.exists()) {
+            if (!backup.delete()) Log.w(TAG, "could not remove stale archive backup " + backup);
+        }
         List<String> gameFiles = new ArrayList<>();
         listFiles(dataDir, "", gameFiles);
         long stamp = apkStamp;
@@ -457,7 +489,6 @@ public final class NativeEngine {
 
         // Replace transactionally: never delete the working archive until the new one is complete
         // and its ZIP directory plus required Unity entries have been checked.
-        File backup = new File(workDir, "data.zip.bak");
         if (backup.exists() && !backup.delete()) throw new IOException("cannot remove old archive backup " + backup);
         boolean hadArchive = archive.isFile();
         if (hadArchive && !archive.renameTo(backup))
@@ -666,8 +697,19 @@ public final class NativeEngine {
         File dst = new File(workDir, "etc");
         File staging = new File(workDir, "etc.tmp");
         File backup = new File(workDir, "etc.bak");
+        if (!dst.exists() && backup.isDirectory()) {
+            File backupConfig = new File(backup, "mono/config");
+            if (backupConfig.isFile() && backupConfig.length() > 0) {
+                if (!backup.renameTo(dst))
+                    throw new IOException("cannot restore previous Mono runtime config from " + backup);
+                Log.w(TAG, "restored Mono runtime config after interrupted replacement");
+            } else {
+                deleteTree(backup);
+            }
+        } else if (backup.exists()) {
+            deleteTree(backup);
+        }
         if (staging.exists()) deleteTree(staging);
-        if (backup.exists()) deleteTree(backup);
         try {
             copyTree(src, staging);
             File config = new File(staging, "mono/config");
