@@ -16,4 +16,7 @@ const void* rd_etc2_encode(uint32_t etc2fmt, int32_t w, int32_t h, const uint8_t
 // the fps": the caller prints it alongside the throttled ETC2 upload log lines.
 uint64_t rd_etc2_total_ms(void);
 
+// Release a large per-thread output buffer after the GL upload has consumed it.
+void rd_etc2_trim_buffer(void);
+
 #endif
