@@ -69,6 +69,8 @@ android {
 
     buildTypes {
         release {
+            applicationIdSuffix ".standalone"
+            versionNameSuffix "-standalone"
             minifyEnabled false
             // Test-cycle convenience: debug-signed release so adb install -r replaces the
             // debug build without wiping app data. Real distribution re-signs anyway.
