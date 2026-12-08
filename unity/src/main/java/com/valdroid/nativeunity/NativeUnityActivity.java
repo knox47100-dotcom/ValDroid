@@ -1,10 +1,12 @@
 package com.valdroid.nativeunity;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Bundle;
+import android.os.Debug;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -37,6 +39,7 @@ public class NativeUnityActivity extends Activity
         // Always, crossplay or not: hosting a crossplay world without the sign-in still makes the game
         // load Party, and Party without its Context aborts the process (it then just fails to log in).
         loadParty();
+        logProcessMemory("Unity process before player creation", -1);
         backgroundText = getIntent().getStringExtra(EXTRA_BACKGROUND_TEXT);
         // The player reads its command line from the "unity" extra.
         getIntent().putExtra("unity", getIntent().getStringExtra("unity"));
@@ -117,6 +120,25 @@ public class NativeUnityActivity extends Activity
         }
     }
 
+    /** Log this separate Unity process' native+managed PSS alongside system memory pressure. */
+    private void logProcessMemory(String event, int trimLevel) {
+        try {
+            ActivityManager manager = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+            ActivityManager.MemoryInfo system = new ActivityManager.MemoryInfo();
+            if (manager != null) manager.getMemoryInfo(system);
+            Debug.MemoryInfo process = new Debug.MemoryInfo();
+            Debug.getMemoryInfo(process);
+            Runtime runtime = Runtime.getRuntime();
+            android.util.Log.i("NativeUnity", event + ": processPSS=" + process.getTotalPss()
+                    + "KB, javaHeapUsed=" + ((runtime.totalMemory() - runtime.freeMemory()) / 1024)
+                    + "KB, javaHeapMax=" + (runtime.maxMemory() / 1024)
+                    + "KB, systemAvailable=" + (system.availMem / 1024)
+                    + "KB, systemLowMemory=" + system.lowMemory + ", trimLevel=" + trimLevel);
+        } catch (RuntimeException e) {
+            android.util.Log.w("NativeUnity", "memory snapshot failed at " + event, e);
+        }
+    }
+
     private static void applyEnvironment(String[] env) {
         if (env == null) return;
         for (String entry : env) {
@@ -194,11 +216,13 @@ public class NativeUnityActivity extends Activity
 
     @Override public void onLowMemory() {
         super.onLowMemory();
+        logProcessMemory("onLowMemory", TRIM_MEMORY_COMPLETE);
         mUnityPlayer.onTrimMemory(UnityPlayerForActivityOrService.MemoryUsage.Critical);
     }
 
     @Override public void onTrimMemory(int level) {
         super.onTrimMemory(level);
+        logProcessMemory("onTrimMemory", level);
         if (level == TRIM_MEMORY_RUNNING_MODERATE)
             mUnityPlayer.onTrimMemory(UnityPlayerForActivityOrService.MemoryUsage.Medium);
         else if (level == TRIM_MEMORY_RUNNING_LOW)
