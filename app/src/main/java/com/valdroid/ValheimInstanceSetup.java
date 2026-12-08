@@ -209,7 +209,7 @@ public final class ValheimInstanceSetup {
     private static final String[] GFX_MINIMAL = {
             "AntiAliasing=0", "Bloom=0", "ChromaticAberration=0", "SunShafts=0", "SoftPart=0",
             "PointLights=0", "ClutterQuality=0", "LodBias=0", "Target3DResolutionVertical=270",
-            "UpscalingAlgorithm=1",
+            "UpscalingAlgorithm=1", "FPSLimit=30",
     };
     // Written with Very low and Low, not compared: puts back smooth scaling after Minimal, while
     // settings that never had the key still read as their profile.

@@ -311,6 +311,29 @@ public class GameLauncher {
             Log.w(TAG, "graphics preset failed", t);
         }
 
+        // One-time emergency profile for phones with <=4 GB PHYSICAL RAM. Valheim's
+        // emulated x86_64 Unity process is killed by Android's LMK on these devices if it
+        // starts with the normal 360-line profile. Apply the existing 270-line Minimal
+        // profile once, before Unity starts, and leave later in-game changes untouched.
+        try {
+            android.app.ActivityManager am = (android.app.ActivityManager)
+                    ValDroidApplication.APP.getSystemService(android.content.Context.ACTIVITY_SERVICE);
+            android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+            if (am != null) am.getMemoryInfo(mi);
+            File lowRamMarker = new File(gameInstance.getGamePath(), ".valdroid-lowram-gfx-v1");
+            if (mi.totalMem > 0 && mi.totalMem <= 4L * 1024L * 1024L * 1024L && !lowRamMarker.isFile()) {
+                com.valdroid.ValheimInstanceSetup.applyGraphicsPreset(
+                        new File(gameInstance.getGamePath()), com.valdroid.InstanceSettings.GFX_MINIMAL);
+                try (java.io.FileOutputStream marker = new java.io.FileOutputStream(lowRamMarker)) {
+                    marker.write("270p/30fps low-memory profile applied\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }
+                Log.i(TAG, "low-RAM profile applied once: physicalRAM="
+                        + (mi.totalMem / (1024 * 1024)) + "MB, 270p, 30 FPS cap");
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "low-RAM profile could not be applied", t);
+        }
+
         // --- Box64 tuning ---
         // BOX64_LOG: 0 normally (verbose tracing = gigabyte logs). Raise to 1-2
         // only for targeted call-sequence tracing.
