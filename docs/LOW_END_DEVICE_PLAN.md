@@ -104,7 +104,7 @@ Changes in `NativeEngine.java`:
 - All three transactional replacements (managed overrides, Unity data archive, and Mono `etc/`) now recover a valid `.bak` if the app/process was interrupted after moving the live directory/archive aside but before installing the staged replacement. This closes a power-loss/process-kill gap in the earlier rollback design.
 - Backup cleanup after a successful managed-override or Mono-config swap is best-effort; failure to remove an obsolete backup no longer turns a successful preparation into a launch failure.
 - Added JVM tests for Unity SerializedFile target-platform detection: Linux 64-bit little-/big-endian headers, Android headers, old format versions, truncated headers, and non-printable version strings.
-- The Android CI workflow now runs `testDebugUnitTest` before assembling the APK on `low-end-device-lab`.
+- The Android CI workflow now runs `testDebugUnitTest` before assembling the APK on `low-end-device-lab`, syntax-checks the native build shell/Python scripts, and verifies the expected prepared Unity/Party outputs exist before enabling the native Gradle module.
 - The launcher records total/available system RAM, Android low-memory state, launcher PSS, and free storage immediately before native preparation begins.
 - The separate Unity process records its own PSS, Java heap use/cap, system available RAM, and trim-memory events at player startup and when Android signals memory pressure. This helps identify whether the process is killed under memory pressure rather than failing during an earlier preparation step.
 
@@ -133,7 +133,8 @@ Latest changes on this branch:
 - Added launcher-side resource snapshots before preparation (physical/available RAM, low-memory flag, launcher PSS, and free game storage).
 - Added Unity-process snapshots at player startup and Android memory-trim callbacks (process PSS, Java heap use/cap, system available RAM, and trim level).
 - Native preparation now logs the start, completion duration, output size, and exact failing stage for Managed overrides, the Unity data archive, and Mono config. This gives a useful last-success marker when startup exits before the player window appears.
-- The SerializedFile header parser now rejects null/oversized input buffers and invalid endian markers rather than interpreting malformed headers as big-endian. Three regression cases were added; the parser suite now has nine JVM tests.
+- The Unity activity logs before player construction, after the Unity player is constructed, and after its view is attached, including process PSS snapshots. A Java-side construction exception is recorded before it is rethrown.
+- The SerializedFile header parser now rejects null/oversized input buffers and invalid endian markers rather than interpreting malformed headers as big-endian. Three regression cases were added. ZIP archive validation now streams the required Unity metadata entries and checks their actual byte counts and CRC32 values; a regression test corrupts a stored entry and verifies rejection. The suite now has ten JVM tests.
 - Manual GitHub Actions dispatch now exposes a `build_native_engine` boolean (default on). Selecting it downloads the Unity Android Support package and PlayFab Party archive, prepares `unity/prepared`, runs JVM tests, and builds the APK with the native Unity player included. Ordinary pushes still use the lightweight launcher-only build unless the repository variable `NATIVE_ENGINE=true` is configured.
 - Release signing no longer makes the entire workflow fail when signing secrets are absent: it emits a warning and uploads the release APK unsigned. Debug APK upload remains available.
 
