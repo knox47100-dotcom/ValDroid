@@ -579,6 +579,23 @@ public final class NativeEngine {
     }
 
     /** Validate the ZIP directory and the minimum Unity files before mounting it as the APK. */
+    static boolean isValidZipEntry(ZipFile zip, String name) throws IOException {
+        ZipEntry entry = zip.getEntry(name);
+        if (entry == null || entry.isDirectory() || entry.getSize() <= 0) return false;
+        CRC32 crc = new CRC32();
+        long bytesRead = 0;
+        byte[] buffer = new byte[1 << 16];
+        try (InputStream in = zip.getInputStream(entry)) {
+            int n;
+            while ((n = in.read(buffer)) != -1) {
+                if (n == 0) continue;
+                crc.update(buffer, 0, n);
+                bytesRead += n;
+            }
+        }
+        return bytesRead == entry.getSize() && crc.getValue() == entry.getCrc();
+    }
+
     private static boolean isValidDataArchive(File file) {
         if (!file.isFile() || file.length() < 1024) return false;
         String[] required = {
@@ -587,21 +604,8 @@ public final class NativeEngine {
                 "assets/bin/Data/RuntimeInitializeOnLoads.json"
         };
         try (ZipFile zip = new ZipFile(file)) {
-            byte[] buffer = new byte[1 << 16];
             for (String name : required) {
-                ZipEntry entry = zip.getEntry(name);
-                if (entry == null || entry.isDirectory() || entry.getSize() <= 0) return false;
-                CRC32 crc = new CRC32();
-                long bytesRead = 0;
-                try (InputStream in = zip.getInputStream(entry)) {
-                    int n;
-                    while ((n = in.read(buffer)) != -1) {
-                        if (n == 0) continue;
-                        crc.update(buffer, 0, n);
-                        bytesRead += n;
-                    }
-                }
-                if (bytesRead != entry.getSize() || crc.getValue() != entry.getCrc()) {
+                if (!isValidZipEntry(zip, name)) {
                     Log.w(TAG, "Unity data archive entry failed size/CRC validation: " + name);
                     return false;
                 }
