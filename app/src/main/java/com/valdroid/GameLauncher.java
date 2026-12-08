@@ -327,7 +327,7 @@ public class GameLauncher {
                 com.valdroid.ValheimInstanceSetup.applyGraphicsPreset(
                         new File(gameInstance.getGamePath()), com.valdroid.InstanceSettings.GFX_MINIMAL);
                 try (java.io.FileOutputStream marker = new java.io.FileOutputStream(lowRamMarker)) {
-                    marker.write("240p/30fps low-memory profile applied\\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    marker.write("240p/30fps low-memory profile applied\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 }
                 Log.i(TAG, "low-RAM v2 profile applied once: physicalRAM="
                         + (mi.totalMem / (1024 * 1024)) + "MB, 240p, 30 FPS cap");
