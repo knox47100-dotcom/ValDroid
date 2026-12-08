@@ -132,5 +132,18 @@ Latest changes on this branch:
 - Added JVM tests for the Unity SerializedFile target-platform header parser, covering both byte orders, Android-vs-Linux targets, old format versions, truncation, and invalid version bytes.
 - Added launcher-side resource snapshots before preparation (physical/available RAM, low-memory flag, launcher PSS, and free game storage).
 - Added Unity-process snapshots at player startup and Android memory-trim callbacks (process PSS, Java heap use/cap, system available RAM, and trim level).
+- Native preparation now logs the start, completion duration, output size, and exact failing stage for Managed overrides, the Unity data archive, and Mono config. This gives a useful last-success marker when startup exits before the player window appears.
+- The SerializedFile header parser now rejects null/oversized input buffers and invalid endian markers rather than interpreting malformed headers as big-endian. Three regression cases were added; the parser suite now has nine JVM tests.
+- Manual GitHub Actions dispatch now exposes a `build_native_engine` boolean (default on). Selecting it downloads the Unity Android Support package and PlayFab Party archive, prepares `unity/prepared`, runs JVM tests, and builds the APK with the native Unity player included. Ordinary pushes still use the lightweight launcher-only build unless the repository variable `NATIVE_ENGINE=true` is configured.
+- Release signing no longer makes the entire workflow fail when signing secrets are absent: it emits a warning and uploads the release APK unsigned. Debug APK upload remains available.
+
+### How to request a native-engine CI build
+
+1. Open the repository's Actions tab and select **Build ValDroid APK**.
+2. Choose **Run workflow** on branch `low-end-device-lab`.
+3. Leave `build_native_engine` checked and start the run. The workflow downloads the Unity/Party build inputs on GitHub's runner; it does not consume the phone's data plan.
+4. Download the `valdroid-debug-0.2.1-native` artifact after the build succeeds. The release artifact may be unsigned if repository signing secrets are not configured.
+
+The Actions query currently returns no runs for this branch. The workflow changes are committed, but a native APK is not available until a run completes successfully.
 
 The branch is currently 15 commits ahead of its upstream base and 0 behind. The source checks above confirm these code and workflow changes are present. GitHub Actions has not yet returned a workflow run for the recent commits, so the JVM tests and APK build remain unverified until CI reports a result. No test has been run on the POCO C71. These diagnostics are intended to make that device test informative; they do not lower Unity's RAM requirement or guarantee a successful launch.
