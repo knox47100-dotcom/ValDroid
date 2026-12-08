@@ -1863,6 +1863,7 @@ static void rd_glCompressedTexImage2D(uint32_t target, int32_t level, uint32_t i
             const void* hit = rd_etc2_lookup(&ck, data, (size_t)imageSize, ifmt, efmt, w, h, &esz);
             if (hit && p_rd_real_glCompressedTexImage2D) {
                 p_rd_real_glCompressedTexImage2D(target, level, efmt, w, h, border, (int32_t)esz, hit);
+                rd_etc2_trim_buffer();
                 rd_upload_exit(rd_up_tid);
                 return;
             }
@@ -1887,6 +1888,8 @@ static void rd_glCompressedTexImage2D(uint32_t target, int32_t level, uint32_t i
                     if (p_rd_real_glCompressedTexImage2D) {
                         p_rd_real_glCompressedTexImage2D(target, level, efmt, w, h, border, (int32_t)esz, enc);
                     }
+                    rd_etc2_trim_buffer();
+                    rd_s3tc_decode_scratch_trim();
                     rd_upload_exit(rd_up_tid);
                     return;
                 }
@@ -1894,6 +1897,7 @@ static void rd_glCompressedTexImage2D(uint32_t target, int32_t level, uint32_t i
             if (p_rd_real_glTexImage2D) {
                 p_rd_real_glTexImage2D(target, level, (int32_t)rd_s3tc_rgba_ifmt(ifmt), w, h, border, 0x1908u /*RGBA*/, 0x1401u /*UNSIGNED_BYTE*/, dec);
             }
+            rd_s3tc_decode_scratch_trim();
             rd_upload_exit(rd_up_tid);
             return;
         }
@@ -1988,6 +1992,7 @@ static void rd_glTexSubImage2D(uint32_t target, int32_t level, int32_t xo, int32
                                  (unsigned long long)rd_etc2_total_ms()); fflush(NULL); }
                 rd_sub_account((uint64_t)w * h * 4);
                 p_rd_real_glCompressedTexSubImage2D(target, level, 0, 0, w, h, efmt, (int32_t)esz, enc);
+                rd_etc2_trim_buffer();
                 rd_glt_bounce_scratch_trim();
                 rd_upload_exit(rd_up_tid);
                 return;
@@ -2111,6 +2116,7 @@ static void rd_glCompressedTexSubImage2D(uint32_t target, int32_t level, int32_t
                     if (p_rd_real_glCompressedTexSubImage2D) {
                         p_rd_real_glCompressedTexSubImage2D(target, level, xo, yo, w, h, efmt, (int32_t)esz, enc);
                     }
+                    rd_etc2_trim_buffer();
                     rd_s3tc_decode_scratch_trim();
                     rd_glt_bounce_scratch_trim();
                     rd_upload_exit(rd_up_tid);
