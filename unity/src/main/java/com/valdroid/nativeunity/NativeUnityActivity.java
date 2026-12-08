@@ -44,7 +44,17 @@ public class NativeUnityActivity extends Activity
         // The player reads its command line from the "unity" extra.
         getIntent().putExtra("unity", getIntent().getStringExtra("unity"));
 
-        mUnityPlayer = new UnityPlayerForActivityOrService(this, this);
+        long playerStart = android.os.SystemClock.elapsedRealtime();
+        try {
+            mUnityPlayer = new UnityPlayerForActivityOrService(this, this);
+            android.util.Log.i("NativeUnity", "UnityPlayer constructed in "
+                    + (android.os.SystemClock.elapsedRealtime() - playerStart) + "ms");
+            logProcessMemory("UnityPlayer constructed", -1);
+        } catch (RuntimeException | Error e) {
+            android.util.Log.e("NativeUnity", "UnityPlayer construction failed after "
+                    + (android.os.SystemClock.elapsedRealtime() - playerStart) + "ms", e);
+            throw e;
+        }
         // The player's own layout goes inside ours: a captured mouse (mouse look) is dispatched down the
         // focus path, to the player's view, and only a parent of it can offer those events to the overlay.
         FrameLayout player = mUnityPlayer.getFrameLayout();
@@ -58,6 +68,8 @@ public class NativeUnityActivity extends Activity
         root.addView(player, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(root);
+        android.util.Log.i("NativeUnity", "Unity player view attached to activity");
+        logProcessMemory("Unity player view attached", -1);
         player.requestFocus();
         overlay = createOverlay(getIntent().getStringExtra(EXTRA_OVERLAY));
         if (overlay != null) {
