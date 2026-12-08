@@ -101,6 +101,10 @@ Changes in `NativeEngine.java`:
 - Mono override extraction is staged in a separate directory and swapped into place only after all files are copied and checked. Failed extraction leaves the previous override directory intact.
 - Mono runtime configuration is now required and checked before the native Unity activity is launched; recursive copy failures are no longer silently ignored.
 - Mono `etc/` preparation is now transactional too: the complete tree is copied and patched in `etc.tmp`, checked for the required Android library mappings, and only then swapped into place. A failed staging/copy/rewrite preserves the previous live config.
+- All three transactional replacements (managed overrides, Unity data archive, and Mono `etc/`) now recover a valid `.bak` if the app/process was interrupted after moving the live directory/archive aside but before installing the staged replacement. This closes a power-loss/process-kill gap in the earlier rollback design.
+- Backup cleanup after a successful managed-override or Mono-config swap is best-effort; failure to remove an obsolete backup no longer turns a successful preparation into a launch failure.
+- Added JVM tests for Unity SerializedFile target-platform detection: Linux 64-bit little-/big-endian headers, Android headers, old format versions, truncated headers, and non-printable version strings.
+- The Android CI workflow now runs `testDebugUnitTest` before assembling the APK on `low-end-device-lab`.
 
 ## Build automation for this branch
 
