@@ -3,6 +3,9 @@ package com.valdroid.game;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
+import android.app.ActivityManager;
+import android.os.Debug;
+import android.os.StatFs;
 import android.content.res.AssetManager;
 import android.util.Log;
 
@@ -97,6 +100,7 @@ public final class NativeEngine {
         File dataDir = new File(gameDir, instance.getDataDirectoryName());
         if (!new File(dataDir, "globalgamemanagers").isFile())
             throw new IOException("game data not found in " + dataDir);
+        logPreparationResources(context, gameDir);
         File workDir = new File(gameDir, "native_engine");
         if (!workDir.isDirectory() && !workDir.mkdirs()) throw new IOException("cannot create " + workDir);
 
@@ -323,6 +327,31 @@ public final class NativeEngine {
             sb.append(e.startsWith("VALDROID_BEPINEX_PRELOADER=") ? "mods=on" : e);
         }
         return sb.length() > 0 ? sb.toString() : "(defaults)";
+    }
+
+    /**
+     * Capture the resource baseline before archive extraction and Mono preparation. These values help
+     * distinguish preparation-time pressure from a later Unity/GPU failure on low-memory devices.
+     */
+    private static void logPreparationResources(Context context, File gameDir) {
+        try {
+            ActivityManager manager =
+                    (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+            ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
+            if (manager != null) manager.getMemoryInfo(memory);
+            StatFs storage = new StatFs(gameDir.getAbsolutePath());
+            long pssBytes = Debug.getPss() * 1024L;
+            String report = "native preparation resources: totalRAM="
+                    + (memory.totalMem / (1024 * 1024)) + "MB, availableRAM="
+                    + (memory.availMem / (1024 * 1024)) + "MB, lowMemory=" + memory.lowMemory
+                    + ", launcherPSS=" + (pssBytes / (1024 * 1024)) + "MB, freeGameStorage="
+                    + (storage.getAvailableBytes() / (1024 * 1024)) + "MB";
+            Log.i(TAG, report);
+            com.valdroid.LauncherLog.line(report);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "could not collect native preparation resource baseline", e);
+            com.valdroid.LauncherLog.line("native preparation resource baseline unavailable: " + e);
+        }
     }
 
     private static long apkStamp(Context context) {
