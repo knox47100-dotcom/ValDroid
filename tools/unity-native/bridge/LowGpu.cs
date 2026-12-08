@@ -35,7 +35,9 @@ namespace ValDroid
         static void Enforce(bool first)
         {
             bool changed = QualitySettings.shadows != ShadowQuality.Disable || QualitySettings.shadowDistance != 0f
-                           || QualitySettings.pixelLightCount != 0 || QualitySettings.lodBias > LodBias;
+                           || QualitySettings.pixelLightCount != 0 || QualitySettings.lodBias > LodBias
+                           || QualitySettings.antiAliasing != 0 || QualitySettings.softParticles
+                           || QualitySettings.realtimeReflectionProbes;
             if (!changed && !first)
                 return;
             QualitySettings.shadows = ShadowQuality.Disable;
@@ -43,10 +45,15 @@ namespace ValDroid
             QualitySettings.pixelLightCount = 0;
             if (QualitySettings.lodBias > LodBias)
                 QualitySettings.lodBias = LodBias;
+            // Avoid extra full-screen samples, particle depth blending and real-time probe updates.
+            // These are presentation effects; turning them off does not change world simulation.
+            QualitySettings.antiAliasing = 0;
+            QualitySettings.softParticles = false;
+            QualitySettings.realtimeReflectionProbes = false;
             // The first time and the first few times the game changes them back; then quietly.
             if (first || s_Restored++ < 5)
                 Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null,
-                    "VALDROID low GPU: shadows off, pixel lights 0, LOD bias {0}{1}", QualitySettings.lodBias,
+                    "VALDROID low GPU: shadows off, AA off, soft particles off, realtime probes off, pixel lights 0, LOD bias {0}{1}", QualitySettings.lodBias,
                     first ? "" : " (restored after the game changed them)");
         }
     }
