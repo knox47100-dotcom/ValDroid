@@ -113,7 +113,7 @@ Changes in `NativeEngine.java`:
 Commit: `e8f0ec81416f55a62708dccfa8e6015bfc43c9ba`
 
 - The existing Android APK workflow now runs on pushes to and pull requests targeting `low-end-device-lab`, rather than silently ignoring this development branch.
-- The workflow's normal build path compiles the launcher APK. The optional Unity-native module still requires the repository's `NATIVE_ENGINE=true` variable and its preparation step; this change does not claim that native-engine CI has run.
+- Pushes compile the lightweight launcher by default. A manual Actions run can also check `build_native_engine` to prepare and compile the experimental Unity-native module; setting the repository variable `NATIVE_ENGINE=true` enables it on pushes too.
 - The first push workflow run has not appeared in the GitHub Actions query yet. Build status is therefore pending, not passed.
 
 ### Validation status
@@ -146,4 +146,4 @@ Latest changes on this branch:
 
 The Actions query currently returns no runs for this branch. The workflow changes are committed, but a native APK is not available until a run completes successfully.
 
-The branch is currently 15 commits ahead of its upstream base and 0 behind. The source checks above confirm these code and workflow changes are present. GitHub Actions has not yet returned a workflow run for the recent commits, so the JVM tests and APK build remain unverified until CI reports a result. No test has been run on the POCO C71. These diagnostics are intended to make that device test informative; they do not lower Unity's RAM requirement or guarantee a successful launch.
+The branch was 23 commits ahead of its upstream base and 0 behind at the last comparison before this documentation refresh. The source checks above confirm these code and workflow changes are present. GitHub Actions has not yet returned a workflow run for the recent commits, so the JVM tests and APK build remain unverified until CI reports a result. No test has been run on the POCO C71. These diagnostics are intended to make that device test informative; they do not lower Unity's RAM requirement or guarantee a successful launch.
