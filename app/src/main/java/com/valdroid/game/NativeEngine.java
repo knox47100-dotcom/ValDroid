@@ -339,23 +339,56 @@ public final class NativeEngine {
     private static File extractManagedOverrides(Context context, long apkStamp) throws IOException {
         File dir = new File(context.getFilesDir(), "native_engine/Managed");
         File stamp = new File(dir, ".stamp");
-        if (readStamp(stamp) == apkStamp && apkStamp != 0) return dir;
-        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cannot create " + dir);
-        // Start empty: an assembly a newer APK no longer carries must not stay behind and shadow the
-        // game's own copy (the Android Input System builds did until 2026-10).
-        File[] old = dir.listFiles();
-        if (old != null) for (File f : old) if (f.isFile() && !f.delete()) throw new IOException("cannot delete " + f);
+        if (dir.isDirectory() && readStamp(stamp) == apkStamp && apkStamp != 0) return dir;
+
         AssetManager assets = context.getAssets();
         String[] names = assets.list(MANAGED_OVERRIDES_ASSETS);
-        if (names == null || names.length == 0) throw new IOException("no managed overrides in the APK");
-        for (String name : names) {
-            try (InputStream in = assets.open(MANAGED_OVERRIDES_ASSETS + "/" + name);
-                 OutputStream out = new FileOutputStream(new File(dir, name))) {
-                copy(in, out);
+        if (names == null || names.length == 0)
+            throw new IOException("no managed overrides in the APK; existing overrides were left untouched");
+
+        // Stage the complete new set beside the live directory. A failed extraction must never erase
+        // the last working Mono assemblies (important when an APK update is interrupted or incomplete).
+        File parent = dir.getParentFile();
+        if (parent == null || (!parent.isDirectory() && !parent.mkdirs()))
+            throw new IOException("cannot create managed override parent directory");
+        File staging = new File(parent, "Managed.tmp");
+        File backup = new File(parent, "Managed.bak");
+        deleteTree(staging);
+        if (!staging.mkdirs()) throw new IOException("cannot create " + staging);
+        int dllCount = 0;
+        try {
+            for (String name : names) {
+                File target = new File(staging, name);
+                try (InputStream in = assets.open(MANAGED_OVERRIDES_ASSETS + "/" + name);
+                     OutputStream out = new FileOutputStream(target)) {
+                    copy(in, out);
+                }
+                if (!target.isFile() || target.length() == 0)
+                    throw new IOException("empty managed override: " + name);
+                if (name.toLowerCase(java.util.Locale.ROOT).endsWith(".dll")) dllCount++;
             }
+            if (dllCount == 0) throw new IOException("APK managed overrides contain no DLL assemblies");
+            writeStamp(new File(staging, ".stamp"), apkStamp);
+        } catch (IOException | RuntimeException e) {
+            deleteTree(staging);
+            throw e;
         }
-        writeStamp(stamp, apkStamp);
-        Log.i(TAG, "extracted " + names.length + " managed overrides");
+
+        deleteTree(backup);
+        boolean hadDir = dir.exists();
+        if (hadDir && !dir.renameTo(backup)) {
+            deleteTree(staging);
+            throw new IOException("cannot preserve previous managed overrides " + dir);
+        }
+        if (!staging.renameTo(dir)) {
+            if (hadDir && !backup.renameTo(dir))
+                Log.e(TAG, "failed to restore previous managed overrides from " + backup);
+            deleteTree(staging);
+            throw new IOException("cannot install managed overrides " + staging);
+        }
+        deleteTree(backup);
+        Log.i(TAG, "extracted " + dllCount + " managed DLL overrides");
+        com.valdroid.LauncherLog.line("native Mono overrides ready: " + dllCount + " DLLs");
         return dir;
     }
 
@@ -625,9 +658,14 @@ public final class NativeEngine {
 
     private static File prepareMonoConfig(File dataDir, File workDir) throws IOException {
         File src = new File(dataDir, "MonoBleedingEdge/etc");
+        File srcConfig = new File(src, "mono/config");
+        if (!src.isDirectory() || !srcConfig.isFile() || srcConfig.length() == 0)
+            throw new IOException("Mono runtime configuration is missing or empty: " + srcConfig);
         File dst = new File(workDir, "etc");
         copyTree(src, dst);
         File config = new File(dst, "mono/config");
+        if (!config.isFile() || config.length() == 0)
+            throw new IOException("failed to prepare Mono runtime configuration: " + config);
         if (config.isFile()) {
             // P/Invoke names: Android's libc is libc.so (libdl, libm likewise; pthread is inside libc),
             // not the glibc sonames the Linux config and Linux mods use (BepInEx calls uname() through
@@ -683,12 +721,29 @@ public final class NativeEngine {
         if (src.isDirectory()) {
             if (!dst.isDirectory() && !dst.mkdirs()) throw new IOException("cannot create " + dst);
             File[] kids = src.listFiles();
-            if (kids != null) for (File k : kids) copyTree(k, new File(dst, k.getName()));
+            if (kids == null) throw new IOException("cannot read directory " + src);
+            for (File k : kids) copyTree(k, new File(dst, k.getName()));
         } else if (src.isFile()) {
+            File parent = dst.getParentFile();
+            if (parent != null && !parent.isDirectory() && !parent.mkdirs())
+                throw new IOException("cannot create " + parent);
             try (InputStream in = new FileInputStream(src); OutputStream out = new FileOutputStream(dst)) {
                 copy(in, out);
             }
+        } else {
+            throw new IOException("source path is missing or unreadable: " + src);
         }
+    }
+
+    /** Delete a staged directory tree without following symlinks. */
+    private static void deleteTree(File file) throws IOException {
+        if (!file.exists()) return;
+        if (file.isDirectory()) {
+            File[] kids = file.listFiles();
+            if (kids == null) throw new IOException("cannot read directory for cleanup: " + file);
+            for (File kid : kids) deleteTree(kid);
+        }
+        if (!file.delete()) throw new IOException("cannot delete " + file);
     }
 
     private static byte[] readFile(File f) throws IOException {
