@@ -27,7 +27,7 @@ namespace ValDroid
         static void ApplyLowMemoryQuality()
         {
             // Apply before the first scene load as well as after quality changes and OS pressure.
-            QualitySettings.globalTextureMipmapLimit = Math.Max(3, QualitySettings.globalTextureMipmapLimit);
+            QualitySettings.globalTextureMipmapLimit = Math.Max(4, QualitySettings.globalTextureMipmapLimit);
             QualitySettings.shadows = ShadowQuality.Disable;
             QualitySettings.shadowDistance = 0f;
             QualitySettings.pixelLightCount = 0;
