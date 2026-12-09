@@ -37,6 +37,7 @@ namespace ValDroid
             Application.SetStackTraceLogType(LogType.Warning, StackTraceLogType.None);
             ApplyLauncherSettings();
             LowGpu.Initialize();
+            UltraLiteMemoryGuard.Initialize();
             NoCinematics.Initialize();
             VirtualPad.Initialize();
             VirtualKeyboardMouse.Initialize();

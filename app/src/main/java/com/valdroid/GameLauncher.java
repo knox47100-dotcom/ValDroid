@@ -311,24 +311,28 @@ public class GameLauncher {
             Log.w(TAG, "graphics preset failed", t);
         }
 
-        // One-time emergency profile for phones with <=4 GB PHYSICAL RAM. Valheim's
-        // emulated x86_64 Unity process is killed by Android's LMK on low-memory devices.
-        // Apply the 240-line Minimal profile once before Unity starts; the separate v3
-        // texture override below also forces aggressive mip reduction for this device.
+        // Emergency profile for phones with <=4 GB PHYSICAL RAM. Valheim's emulated x86_64
+        // Unity process is vulnerable to Android's low-memory killer. Reapply before every
+        // launch so a failed start or game-side preference rewrite cannot undo Ultra Lite.
         try {
             android.app.ActivityManager am = (android.app.ActivityManager)
                     ValDroidApplication.APP.getSystemService(android.content.Context.ACTIVITY_SERVICE);
             android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
             if (am != null) am.getMemoryInfo(mi);
-            // v3 reapplies the emergency preset once and enables the aggressive texture path.
+            // The marker enables the aggressive texture path below; the graphics profile is reapplied each launch.
             File lowRamMarker = new File(gameInstance.getGamePath(), ".valdroid-lowram-gfx-v3");
-            if (mi.totalMem > 0 && mi.totalMem <= 4L * 1024L * 1024L * 1024L && !lowRamMarker.isFile()) {
+            if (mi.totalMem > 0 && mi.totalMem <= 4L * 1024L * 1024L * 1024L) {
+                // Ultra Lite is a launch invariant on <=4 GB phones: restore the game's 240p/30
+                // profile every time, because Valheim can rewrite PlayerPrefs after a failed start.
+                // The texture marker remains persistent, but is not used to skip the profile.
                 com.valdroid.ValheimInstanceSetup.applyGraphicsPreset(
                         new File(gameInstance.getGamePath()), com.valdroid.InstanceSettings.GFX_MINIMAL);
-                try (java.io.FileOutputStream marker = new java.io.FileOutputStream(lowRamMarker)) {
-                    marker.write("240p/30fps + aggressive texture profile applied\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                if (!lowRamMarker.isFile()) {
+                    try (java.io.FileOutputStream marker = new java.io.FileOutputStream(lowRamMarker)) {
+                        marker.write("ultra-lite: 240p/30fps + quarter mips from 256px\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    }
                 }
-                Log.i(TAG, "low-RAM v3 profile applied once: physicalRAM="
+                Log.i(TAG, "Ultra Lite profile enforced: physicalRAM="
                         + (mi.totalMem / (1024 * 1024)) + "MB, 240p, 30 FPS cap");
             }
         } catch (Throwable t) {

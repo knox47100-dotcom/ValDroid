@@ -256,6 +256,21 @@ public final class NativeEngine {
      * rate. Returns the display mode the frame-rate mode wants, 0 = none.
      */
     /** True for phones whose physical RAM leaves too little headroom for Valheim's Unity player. */
+    /** The POCO-class tier: devices marketed as 3 GB often report slightly below/above that. */
+    private static boolean isUltraLiteDevice(Context context) {
+        try {
+            ActivityManager manager = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+            ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
+            if (manager != null) {
+                manager.getMemoryInfo(memory);
+                return memory.totalMem > 0 && memory.totalMem <= 3584L * 1024L * 1024L;
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Ultra Lite RAM detection failed; retaining standard low-memory profile", e);
+        }
+        return false;
+    }
+
     private static boolean isLowMemoryDevice(Context context) {
         try {
             ActivityManager manager = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
@@ -272,9 +287,14 @@ public final class NativeEngine {
 
     private static int graphicsSettings(Context context, com.valdroid.InstanceSettings is, List<String> env) {
         boolean lowMemoryDevice = isLowMemoryDevice(context);
-        if (is.isGraphicsMinimal() || lowMemoryDevice) {
-            // The Minimal profile: beyond the game's own settings, textures 4x smaller (two mip levels,
-            // also less memory) and no realtime shadows or per-pixel lights (bridge LowGpu.cs).
+        boolean ultraLite = isUltraLiteDevice(context);
+        if (ultraLite) {
+            // Drop three top mip levels (8x fewer texels in the selected mip) before scene loading.
+            // Bridge reapplies this after quality-level changes and on OS memory-pressure callbacks.
+            env.add("VALDROID_ULTRA_LITE=1");
+            env.add("VALDROID_TEXTURE_MIPMAP_LIMIT=3");
+            env.add("VALDROID_LOW_GPU=1");
+        } else if (is.isGraphicsMinimal() || lowMemoryDevice) {
             env.add("VALDROID_TEXTURE_MIPMAP_LIMIT=2");
             env.add("VALDROID_LOW_GPU=1");
         } else if (is.getTexTier() != com.valdroid.InstanceSettings.TEX_NONE) {
@@ -318,7 +338,10 @@ public final class NativeEngine {
             }
             // Apply the low-memory cap after either resolution path; the previous placement
             // let a saved fixed-resolution mode bypass the 50% render-target limit.
-            if (lowMemoryDevice) {
+            if (ultraLite) {
+                w = Math.max(320, Math.round(w * 0.40f));
+                h = Math.max(240, Math.round(h * 0.40f));
+            } else if (lowMemoryDevice) {
                 w = Math.max(320, Math.round(w * 0.50f));
                 h = Math.max(240, Math.round(h * 0.50f));
             }

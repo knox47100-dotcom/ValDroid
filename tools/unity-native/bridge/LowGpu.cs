@@ -8,7 +8,7 @@ namespace ValDroid
     // its graphics options change), so they are checked again every second and put back when changed.
     internal static class LowGpu
     {
-        const float LodBias = 0.5f;
+        const float LodBias = 0.35f;
         static bool s_On;
         static float s_Next;
         static int s_Restored;
@@ -37,7 +37,8 @@ namespace ValDroid
             bool changed = QualitySettings.shadows != ShadowQuality.Disable || QualitySettings.shadowDistance != 0f
                            || QualitySettings.pixelLightCount != 0 || QualitySettings.lodBias > LodBias
                            || QualitySettings.antiAliasing != 0 || QualitySettings.softParticles
-                           || QualitySettings.realtimeReflectionProbes;
+                           || QualitySettings.realtimeReflectionProbes
+                           || QualitySettings.maximumLODLevel < 1;
             if (!changed && !first)
                 return;
             QualitySettings.shadows = ShadowQuality.Disable;
@@ -50,6 +51,8 @@ namespace ValDroid
             QualitySettings.antiAliasing = 0;
             QualitySettings.softParticles = false;
             QualitySettings.realtimeReflectionProbes = false;
+            if (QualitySettings.maximumLODLevel < 1)
+                QualitySettings.maximumLODLevel = 1;
             // The first time and the first few times the game changes them back; then quietly.
             if (first || s_Restored++ < 5)
                 Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null,
