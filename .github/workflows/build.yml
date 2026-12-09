@@ -68,21 +68,21 @@ jobs:
       # Input System sources from Unity's package registry): tools/unity-native/prepare_unity_module.sh.
       # No Unity file is stored in this repository.
       - name: Cache Unity Android Support package
-        if: vars.NATIVE_ENGINE == 'true' || inputs.build_native_engine
+        if: vars.NATIVE_ENGINE == 'true' || inputs.build_native_engine || (github.event_name == 'push' && github.ref == 'refs/heads/low-end-device-lab')
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/unity-android-support.pkg
           key: unity-android-support-6000.0.75f1-26349cd2a5c8
 
       - name: Cache PlayFab Party release
-        if: vars.NATIVE_ENGINE == 'true' || inputs.build_native_engine
+        if: vars.NATIVE_ENGINE == 'true' || inputs.build_native_engine || (github.event_name == 'push' && github.ref == 'refs/heads/low-end-device-lab')
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/playfab-party-android.zip
           key: playfab-party-android-1.10.17
 
       - name: Prepare the native engine module
-        if: vars.NATIVE_ENGINE == 'true' || inputs.build_native_engine
+        if: vars.NATIVE_ENGINE == 'true' || inputs.build_native_engine || (github.event_name == 'push' && github.ref == 'refs/heads/low-end-device-lab')
         run: |
           set -euo pipefail
           PKG="$RUNNER_TEMP/unity-android-support.pkg"
