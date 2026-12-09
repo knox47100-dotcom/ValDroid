@@ -20,14 +20,30 @@ namespace ValDroid
                 return;
             Application.lowMemory += OnLowMemory;
             ApplyLowMemoryQuality();
-            Debug.Log("VALDROID Ultra Lite: startup low-memory quality applied; memory-pressure guard armed");
+            Debug.Log("VALDROID Ultra Lite: startup profile applied (mipLimit=5, streamingBudget=48MB, asyncUploadBuffer=2MB); memory-pressure guard armed");
         }
 
 
         static void ApplyLowMemoryQuality()
         {
             // Apply before the first scene load as well as after quality changes and OS pressure.
-            QualitySettings.globalTextureMipmapLimit = Math.Max(4, QualitySettings.globalTextureMipmapLimit);
+            // Aggressive mip reduction: discard five highest-resolution mip levels where present.
+            // Unity's limit only affects mipmapped 2D textures; it cannot shrink meshes,
+            // cubemaps, render targets, non-mipmapped textures, or CPU-side bundle allocations.
+            QualitySettings.globalTextureMipmapLimit = Math.Max(5, QualitySettings.globalTextureMipmapLimit);
+
+            // Enable Unity's mip streaming for assets imported with streaming enabled.
+            // Keep the budget deliberately small for this 3 GB physical-RAM tier.
+            QualitySettings.streamingMipmapsActive = true;
+            QualitySettings.streamingMipmapsMemoryBudget = 48f;
+            QualitySettings.streamingMipmapsMaxLevelReduction = Math.Max(4, QualitySettings.streamingMipmapsMaxLevelReduction);
+            QualitySettings.streamingMipmapsMaxFileIORequests = Math.Min(16, QualitySettings.streamingMipmapsMaxFileIORequests);
+            QualitySettings.streamingMipmapsRenderersPerFrame = Math.Min(64, QualitySettings.streamingMipmapsRenderersPerFrame);
+
+            // Keep the async GPU upload ring at Unity's 2 MB minimum and spread uploads
+            // across the smallest supported time slice to limit transient upload pressure.
+            QualitySettings.asyncUploadBufferSize = 2;
+            QualitySettings.asyncUploadTimeSlice = 1;
             QualitySettings.shadows = ShadowQuality.Disable;
             QualitySettings.shadowDistance = 0f;
             QualitySettings.pixelLightCount = 0;
