@@ -754,7 +754,8 @@ public final class NativeEngine {
                 size += n;
             }
         }
-        if (size == 0) throw new IOException("empty Unity player asset: " + assetPath);
+        // Unity may ship legitimate zero-byte placeholders (for example, mscorlib resource data).
+        // ZIP STORED entries support size=0 with CRC=0; preserve the asset instead of aborting preparation.
         ZipEntry entry = new ZipEntry(entryName);
         entry.setMethod(ZipEntry.STORED);
         entry.setSize(size);
