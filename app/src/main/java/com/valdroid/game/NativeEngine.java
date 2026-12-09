@@ -289,10 +289,10 @@ public final class NativeEngine {
         boolean lowMemoryDevice = isLowMemoryDevice(context);
         boolean ultraLite = isUltraLiteDevice(context);
         if (ultraLite) {
-            // Drop three top mip levels (8x fewer texels in the selected mip) before scene loading.
+            // Drop four top mip levels before scene loading, trading texture detail for lower residency.
             // Bridge reapplies this after quality-level changes and on OS memory-pressure callbacks.
             env.add("VALDROID_ULTRA_LITE=1");
-            env.add("VALDROID_TEXTURE_MIPMAP_LIMIT=3");
+            env.add("VALDROID_TEXTURE_MIPMAP_LIMIT=4");
             env.add("VALDROID_LOW_GPU=1");
         } else if (is.isGraphicsMinimal() || lowMemoryDevice) {
             env.add("VALDROID_TEXTURE_MIPMAP_LIMIT=2");
