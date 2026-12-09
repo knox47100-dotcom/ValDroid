@@ -19,9 +19,22 @@ namespace ValDroid
             if (!s_Enabled)
                 return;
             Application.lowMemory += OnLowMemory;
-            Debug.Log("VALDROID Ultra Lite: memory-pressure guard armed");
+            ApplyLowMemoryQuality();
+            Debug.Log("VALDROID Ultra Lite: startup low-memory quality applied; memory-pressure guard armed");
         }
 
+
+        static void ApplyLowMemoryQuality()
+        {
+            // Apply before the first scene load as well as after quality changes and OS pressure.
+            QualitySettings.globalTextureMipmapLimit = Math.Max(3, QualitySettings.globalTextureMipmapLimit);
+            QualitySettings.shadows = ShadowQuality.Disable;
+            QualitySettings.shadowDistance = 0f;
+            QualitySettings.pixelLightCount = 0;
+            QualitySettings.antiAliasing = 0;
+            QualitySettings.softParticles = false;
+            QualitySettings.realtimeReflectionProbes = false;
+        }
 
         static void OnLowMemory()
         {
@@ -31,15 +44,7 @@ namespace ValDroid
             s_UnloadInFlight = true;
             try
             {
-                // Keep the lowest texture tier even if the game changes quality after a scene load.
-                QualitySettings.globalTextureMipmapLimit = Math.Max(3, QualitySettings.globalTextureMipmapLimit);
-                QualitySettings.shadows = ShadowQuality.Disable;
-                QualitySettings.shadowDistance = 0f;
-                QualitySettings.pixelLightCount = 0;
-                QualitySettings.antiAliasing = 0;
-                QualitySettings.softParticles = false;
-                QualitySettings.realtimeReflectionProbes = false;
-
+                ApplyLowMemoryQuality();
                 Debug.Log("VALDROID Ultra Lite: OS memory pressure; unloading unused Unity assets");
                 Resources.UnloadUnusedAssets().completed += _ =>
                 {
