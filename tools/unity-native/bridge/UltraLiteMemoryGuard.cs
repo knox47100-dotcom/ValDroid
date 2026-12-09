@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using Unity.Jobs.LowLevel.Unsafe;
 
 namespace ValDroid
 {
@@ -20,7 +21,21 @@ namespace ValDroid
                 return;
             Application.lowMemory += OnLowMemory;
             ApplyLowMemoryQuality();
-            Debug.Log("VALDROID Ultra Lite: startup profile applied (mipLimit=5, streamingBudget=48MB, asyncUploadBuffer=2MB); memory-pressure guard armed");
+            // Keep Unity's worker pool small on 3 GB devices. This limits simultaneous
+            // job execution during scene, model and bundle processing; loading may take longer,
+            // but avoids creating a large burst of concurrent CPU-side work.
+            try
+            {
+                JobsUtility.JobWorkerCount = 1;
+            }
+            catch (Exception e)
+            {
+                Debug.Log("VALDROID Ultra Lite: worker limit unavailable (" + e.GetType().Name + ")");
+            }
+            // Lower the priority of Unity's background loading thread so it does not
+            // compete as aggressively with the Android system during startup.
+            Application.backgroundLoadingPriority = ThreadPriority.Low;
+            Debug.Log("VALDROID Ultra Lite: startup profile applied (mipLimit=5, streamingBudget=48MB, asyncUploadBuffer=2MB, jobWorkers=1, loadingPriority=Low); memory-pressure guard armed");
         }
 
 
